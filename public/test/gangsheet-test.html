@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gang Sheet Builder — Test Page</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f4f5f7; color: #111;
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header { background: #1f3b5c; color: #fff; padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 19px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .75; }
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+
+  .steps {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;
+  }
+  .step {
+    flex: 1 1 200px; background: #fff; border: 1px solid #e2e5e9;
+    border-radius: 8px; padding: 12px 14px;
+  }
+  .step .n { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #8a93a0; }
+  .step .s { font-weight: 600; margin-top: 3px; }
+  .step.wait  .s { color: #8a93a0; }
+  .step.busy  { border-color: #f0b429; background: #fffcf3; }
+  .step.busy  .s { color: #b45309; }
+  .step.ok    { border-color: #34a853; background: #f3fbf6; }
+  .step.ok    .s { color: #1e7e45; }
+  .step.fail  { border-color: #e5534b; background: #fef4f3; }
+  .step.fail  .s { color: #b42318; }
+
+  #gang-sheet {
+    background: #fff; border: 1px solid #e2e5e9; border-radius: 10px;
+    overflow: hidden; min-height: 200px;
+  }
+  #gang-sheet:empty::after {
+    content: "Builder load ho raha hai…";
+    display: block; padding: 60px; text-align: center; color: #8a93a0;
+  }
+
+  #log {
+    margin-top: 18px; background: #0f1419; color: #7ee2a8;
+    font: 12px/1.65 ui-monospace, "SF Mono", Consolas, monospace;
+    padding: 14px 16px; border-radius: 8px;
+    max-height: 260px; overflow: auto; white-space: pre-wrap;
+  }
+  #log .e { color: #ff8a80; }
+  #log .i { color: #82b1ff; }
+  #log .w { color: #ffd54f; }
+
+  #cart {
+    margin-top: 18px; background: #fff; border: 1px solid #e2e5e9;
+    border-radius: 10px; padding: 16px 18px; display: none;
+  }
+  #cart h2 { margin: 0 0 12px; font-size: 16px; color: #1e7e45; }
+  #cart table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  #cart td { padding: 6px 0; border-bottom: 1px solid #f0f2f4; }
+  #cart td:first-child { color: #6b7480; width: 190px; }
+  #cart td:last-child { font-weight: 600; }
+  #cart pre {
+    margin: 14px 0 0; background: #f7f8fa; border: 1px solid #eceef1;
+    border-radius: 6px; padding: 12px; font-size: 11.5px;
+    max-height: 220px; overflow: auto;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Gang Sheet Builder — Test Page</h1>
+  <p>Yeh page sirf testing ke liye hai. Design banao, "Add to Cart" dabao, aur neeche result dekho.</p>
+</header>
+
+<main>
+  <div class="steps">
+    <div class="step wait" id="s1"><div class="n">Step 1</div><div class="s">Session khul rahi hai…</div></div>
+    <div class="step wait" id="s2"><div class="n">Step 2</div><div class="s">Builder load</div></div>
+    <div class="step wait" id="s3"><div class="n">Step 3</div><div class="s">Add to Cart</div></div>
+    <div class="step wait" id="s4"><div class="n">Step 4</div><div class="s">Cart item</div></div>
+  </div>
+
+  <div id="gang-sheet"></div>
+
+  <div id="cart">
+    <h2>✅ Cart item ban gaya</h2>
+    <table id="cart-rows"></table>
+    <pre id="cart-json"></pre>
+  </div>
+
+  <div id="log"></div>
+</main>
+
+<script src="https://builder.modfirst.com/embed/gangsheet-embed.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Loader apne script src se builder ka origin khud nikal leta hai, to yahan
+  // sirf <script src="..."> badalna kaafi hai — do jagah sync nahi karni.
+  var BUILDER = (window.GangSheetBuilder && window.GangSheetBuilder.origin) ||
+                "https://builder.modfirst.com";
+
+  // ── UI helpers ──────────────────────────────────────────────────────────
+  var logEl = document.getElementById("log");
+
+  function log(msg, cls) {
+    var line = document.createElement("div");
+    if (cls) line.className = cls;
+    var t = new Date().toTimeString().slice(0, 8);
+    line.textContent = "[" + t + "] " + msg;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function step(id, state, text) {
+    var el = document.getElementById(id);
+    el.className = "step " + state;
+    if (text) el.querySelector(".s").textContent = text;
+  }
+
+  log("Test page ready. Builder: " + BUILDER, "i");
+
+  if (!window.GangSheetBuilder) {
+    step("s1", "fail", "Loader load nahi hua");
+    log("gangsheet-embed.js load nahi hua. Check karo ke " + BUILDER + " chal raha hai.", "e");
+    return;
+  }
+
+  // ── Step 1: session kholna ──────────────────────────────────────────────
+  //
+  // NOTE — production mein yeh call AAPKE SERVER se hogi, browser se nahi.
+  // Wahan aapka server handoff token bhi banayega (customer id attach karne
+  // ke liye). Yahan test ke liye guest session bana rahe hain, jiske liye
+  // koi secret nahi chahiye.
+  function createSession() {
+    step("s1", "busy", "Session ban rahi hai…");
+    log("POST /api/v1/gang-sheet/sessions", "i");
+
+    return fetch(BUILDER + "/api/v1/gang-sheet/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Test sheet", quantity: 1 })
+    })
+      .then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            throw new Error(
+              r.status + " " + (b.error ? b.error.message : "session nahi bani")
+            );
+          });
+        }
+        return r.json();
+      })
+      .then(function (d) {
+        step("s1", "ok", "Session ✓");
+        log("Session id: " + d.session.id);
+        return { sessionId: d.session.id, token: d.token };
+      });
+  }
+
+  // ── Step 3+4: add to cart ───────────────────────────────────────────────
+  //
+  // Production mein yahan aap APNE server ko call karoge, jo
+  // GET /cart-items/{orderId} se asli price le kar cart mein line daalega.
+  function onAddToCart(cartItem) {
+    step("s3", "ok", "Add to Cart ✓");
+    step("s4", "busy", "Cart item aa raha hai…");
+    log("Builder ne order bheja: " + cartItem.orderId, "i");
+
+    showCart(cartItem);
+    step("s4", "ok", "Cart item ✓");
+    log("Qty " + cartItem.quantity + " x $" + cartItem.unitPrice.toFixed(2) +
+        " = $" + cartItem.totalPrice.toFixed(2));
+    log("Signature: " + (cartItem.verification ? "present ✓" : "MISSING"),
+        cartItem.verification ? null : "w");
+    log("TEST PASS — poora flow chal gaya.", "i");
+
+    // Resolve karne se builder success panel dikhata hai.
+    return Promise.resolve();
+  }
+
+  function showCart(c) {
+    var rows = [
+      ["Order ID", c.orderId],
+      ["SKU", c.sku],
+      ["Name", c.name],
+      ["Quantity", c.quantity],
+      ["Unit price", "$" + c.unitPrice.toFixed(2) + "  (" + c.unitPriceCents + " cents)"],
+      ["Total price", "$" + c.totalPrice.toFixed(2) + "  (" + c.totalPriceCents + " cents)"],
+      ["Sheets", c.metrics.sheetCount + " x 22.5\" (" + c.metrics.heights.join(", ") + "\")"],
+      ["Print length", c.metrics.printLengthLabel],
+      ["DPI", c.metrics.dpi],
+      ["Print files", c.artifacts.map(function (a) { return a.name; }).join(", ")]
+    ];
+
+    var t = document.getElementById("cart-rows");
+    t.innerHTML = "";
+    rows.forEach(function (r) {
+      var tr = t.insertRow();
+      tr.insertCell().textContent = r[0];
+      tr.insertCell().textContent = r[1];
+    });
+
+    document.getElementById("cart-json").textContent = JSON.stringify(c, null, 2);
+    document.getElementById("cart").style.display = "block";
+    document.getElementById("cart").scrollIntoView({ behavior: "smooth" });
+  }
+
+  // ── Mount ───────────────────────────────────────────────────────────────
+  GangSheetBuilder.mount({
+    target: "#gang-sheet",
+    height: "78vh",
+
+    createSession: createSession,
+
+    onReady: function (id) {
+      step("s2", "ok", "Builder ready ✓");
+      log("Builder mount ho gaya. Ab design upload kar ke 'Add to Cart' dabao.", "i");
+      step("s3", "busy", "Aapka turn — Add to Cart dabao");
+    },
+
+    onChange: function (s) {
+      log("Saved — revision " + s.revision + ", " + s.designCount + " designs");
+    },
+
+    onAddToCart: onAddToCart,
+
+    onError: function (message, code) {
+      var current = document.querySelector(".step.busy");
+      if (current) current.className = "step fail";
+      log("ERROR" + (code ? " [" + code + "]" : "") + ": " + message, "e");
+
+      if (/upload/i.test(message)) {
+        log("→ Yeh S3 bucket ka CORS rule missing hone ki wajah se hai.", "w");
+        log("→ docs/AWS-SETUP.md section 3 dekho.", "w");
+      }
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
