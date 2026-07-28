@@ -481,7 +481,8 @@ Expired draft sessions accumulate. `pruneExpired()` runs opportunistically on
 session creation, but a nightly job is more predictable:
 
 ```sql
-DELETE FROM gang_sheet_sessions WHERE status = 'draft' AND expires_at < NOW();
+DELETE FROM gang_sheet_sessions
+ WHERE status IN ('draft', 'abandoned') AND expires_at < NOW();
 ```
 
 Finalized sessions are kept — `gang_sheet_cart_items` references them.

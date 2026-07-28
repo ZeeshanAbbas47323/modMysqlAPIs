@@ -561,7 +561,7 @@ sudo crontab -e
 
 ```cron
 0 3 * * * mysql -h <db-host> -u <user> -p<password> gangsheet \
-  -e "DELETE FROM gang_sheet_sessions WHERE status='draft' AND expires_at < NOW();" \
+  -e "DELETE FROM gang_sheet_sessions WHERE status IN ('draft','abandoned') AND expires_at < NOW();" \
   >> /var/log/gangsheet-cleanup.log 2>&1
 ```
 

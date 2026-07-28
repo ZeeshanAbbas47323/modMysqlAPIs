@@ -304,7 +304,8 @@ Pair this with the database cleanup in
 [`INTEGRATION-modfirst.md`](./INTEGRATION-modfirst.md#housekeeping):
 
 ```sql
-DELETE FROM gang_sheet_sessions WHERE status = 'draft' AND expires_at < NOW();
+DELETE FROM gang_sheet_sessions
+ WHERE status IN ('draft', 'abandoned') AND expires_at < NOW();
 ```
 
 ---

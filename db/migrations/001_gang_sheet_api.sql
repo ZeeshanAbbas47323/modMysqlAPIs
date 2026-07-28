@@ -61,4 +61,4 @@ CREATE TABLE IF NOT EXISTS gang_sheet_cart_items (
 -- Housekeeping: expired draft sessions carry no value once abandoned. Run this
 -- from cron (or an app-level job) to keep the table small.
 --   DELETE FROM gang_sheet_sessions
---    WHERE status = 'draft' AND expires_at < NOW();
+--    WHERE status IN ('draft', 'abandoned') AND expires_at < NOW();

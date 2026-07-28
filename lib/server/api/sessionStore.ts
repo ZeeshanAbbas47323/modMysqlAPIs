@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { getSession } from "@/lib/server/auth";
 import { getDb, isDbConfigured } from "@/lib/server/db";
 import { gangSheetSessions, type GangSheetSessionRow } from "@/lib/server/schema";
@@ -328,8 +328,14 @@ export async function abandonSession(sessionId: string): Promise<void> {
 }
 
 /**
- * Delete expired drafts. Safe to call opportunistically; it only ever removes
- * rows that are both expired and never finalized.
+ * Delete expired sessions that were never turned into an order.
+ *
+ * Both `draft` (abandoned by inactivity) and `abandoned` (discarded explicitly)
+ * qualify — neither has a cart item pointing at it. `finalized` is deliberately
+ * excluded: gang_sheet_cart_items references those rows, and an order must
+ * survive for reprints and support.
+ *
+ * Safe to call opportunistically.
  */
 export async function pruneExpired(): Promise<void> {
   try {
@@ -337,7 +343,7 @@ export async function pruneExpired(): Promise<void> {
       .delete(gangSheetSessions)
       .where(
         and(
-          eq(gangSheetSessions.status, "draft"),
+          inArray(gangSheetSessions.status, ["draft", "abandoned"]),
           lt(gangSheetSessions.expiresAt, sql`NOW()`)
         )
       );

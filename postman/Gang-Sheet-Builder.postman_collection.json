@@ -1,0 +1,2551 @@
+{
+  "info": {
+    "_postman_id": "a7f3c1e0-9d2b-4f18-8c5a-1e6b3d9f0472",
+    "name": "Gang Sheet Builder API v1",
+    "description": "# Gang Sheet Builder API\n\nComplete API for the ModFirst Gang Sheet Builder.\nLive: **https://builder.modfirst.com**\n\n---\n\n## Pehli baar? Yeh 5 requests chalao (isi order mein)\n\n| # | Request | Folder |\n|---|---------|--------|\n| 1 | **Create Session (Guest)** | 2. Session |\n| 2 | **Place Asset on Sheet** *(ya \"Add Text Elements\")* | 5. Elements |\n| 3 | **Auto-Nest** | 6. Calculations |\n| 4 | **Get Pricing** | 6. Calculations |\n| 5 | **Validate** | 6. Calculations |\n\n`sessionId` aur `sessionToken` **automatically save ho jate hain** — copy-paste\nkarne ki zaroorat nahi. Har request ka test script agli request ke liye variables\nset kar deta hai.\n\n---\n\n## Kaun si API kab use karni hai\n\n### Store ke liye (backend, server-to-server)\n\nSirf **3 endpoints** chahiye:\n\n| Kab | Endpoint | Folder |\n|-----|----------|--------|\n| Shopper \"Build\" pe click kare | `POST /sessions` (handoff token ke saath) | 2. Session |\n| Cart mein add karna ho | `GET /cart-items/{orderId}` | 8. Store Server-to-Server |\n| Cart mein add ho gaya | `PATCH /cart-items/{orderId}` | 8. Store Server-to-Server |\n\nBaaki sab kuch builder khud handle karta hai — uploads, layout, pricing,\nrendering. Store ko unhein call karne ki zaroorat **nahi**.\n\n### Builder UI ke liye (browser, already implemented)\n\nSessions, assets, sheets, elements, calculations, finalize — yeh sab builder ka\nfrontend khud call karta hai. Yahan sirf **testing aur debugging** ke liye hain.\n\n---\n\n## Auth — 3 tareeke\n\n| Scheme | Header | Kis ke liye |\n|--------|--------|-------------|\n| Session token | `X-Gang-Sheet-Token: {{sessionToken}}` | Builder (browser) |\n| Store API key | `Authorization: Bearer {{storeApiKey}}` | Store server (sirf cart-items) |\n| Builder cookie | `gs_session` | Signed-in builder account |\n\n> **Zaroori:** `cart-items` endpoints sirf **store API key** accept karte hain.\n> Session token se 401 milega — kyunki wo price return karte hain jo shop charge\n> karegi, aur wo shopper ke browser se reachable nahi honi chahiye.\n\n---\n\n## Error format\n\nHar error ka shape same hai:\n\n```json\n{ \"error\": { \"code\": \"conflict\", \"message\": \"...\", \"details\": {} } }\n```\n\n| Code | HTTP | Matlab |\n|------|------|--------|\n| `bad_request` | 400 | Body ya parameter galat |\n| `unauthorized` | 401 | Handoff token ya store key galat |\n| `forbidden` | 403 | Storage key apne prefix se bahar |\n| `not_found` | 404 | Session/sheet/element nahi mila — **ya authorised nahi** |\n| `conflict` | 409 | Purana revision, ya session finalize ho chuka |\n| `gone` | 410 | Session expire ya abandon ho gaya |\n| `unprocessable` | 422 | JSON theek hai, lekin business rule ne reject kiya |\n| `rate_limited` | 429 | Bahut zyada requests — `Retry-After` header dekho |\n| `not_configured` | 503 | Server pe DB/S3/secret set nahi |\n\n> **404 vs 403:** galat token pe 404 milta hai, 403 nahi. Yeh jaan boojh kar\n> hai — taake koi guess kar ke session ids na dhoond sake.\n\n---\n\n## Variables\n\nEnvironment file import karo (`Gang-Sheet-Builder.postman_environment.json`),\nphir top-right se select karo.\n\n| Variable | Kya hai | Kahan se |\n|----------|---------|----------|\n| `baseUrl` | `https://builder.modfirst.com` | Aap set karte ho |\n| `sessionId` | Current session | **Auto** |\n| `sessionToken` | Session ka bearer token | **Auto** |\n| `sheetId` | Pehli sheet | **Auto** |\n| `assetId` | Upload ki hui design | **Auto** |\n| `elementId` | Sheet pe rakha design | **Auto** |\n| `orderId` | Order id (GS-YYYYMMDD-XXXX) | **Auto** |\n| `storeApiKey` | `STORE_API_KEY` | Server .env se copy karo |\n| `handoffSecret` | `STORE_HANDOFF_SECRET` | Server .env se copy karo |\n\n---\n\n## Poora \"Add to Cart\" flow (order matters)\n\n```\n2. Create Session\n3. Presign Asset Upload  →  Upload to S3  →  Register Asset\n5. Place Asset on Sheet\n6. Auto-Nest  →  Get Pricing  →  Validate\n7. Presign Artifacts  →  Upload Print File  →  Finalize\n8. Get Cart Item (store server)\n```\n\n---\n\n## ⚠️ 3 sabse common ghaltiyan\n\n**1. Finalize pe 422 \"blocking issues\"**\nAapne \"Add Sheet\" chalaya aur us sheet pe kuch nahi rakha. Validation saari\nsheets pe chalti hai — ek khali sheet poora cart block kar deti hai.\n→ Pehle **Validate** chalao, dekho kya issue hai.\n\n**2. `cart-items` pe 401**\nSession token bheja hai. Wo endpoints **sirf** `storeApiKey` accept karte hain.\n→ Environment mein `storeApiKey` set karo.\n\n**3. Finalize pe 422 \"print files were not uploaded\"**\n\"2. Upload Print File\" skip kar diya. Server S3 pe check karta hai ke file\nwaqai maujood hai.\n→ Upload step chalao, phir finalize.\n\n---\n\nDocumentation: `https://builder.modfirst.com/api-docs`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Catalogue",
+      "description": "Product info — sheet sizes aur pricing tiers.\n\n**Kab use karein:** product page banate waqt, jab sizes aur prices dikhane hon. Auth ki zaroorat nahi.",
+      "item": [
+        {
+          "name": "Get Products & Pricing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "pm.test(\"22.5 inch roll\", () => pm.expect(d.product.widthIn).to.eql(22.5));",
+                  "pm.test(\"24 sizes available\", () => pm.expect(d.sizes.length).to.eql(24));",
+                  "pm.test(\"3 discount tiers\", () => pm.expect(d.quantityTiers.length).to.eql(3));",
+                  "",
+                  "console.log(\"Sizes:\", d.sizes.length, \"| Cheapest:\", d.sizes[0].label, \"$\" + d.sizes[0].unitPrice.toFixed(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "products"
+              ]
+            },
+            "description": "Sheet sizes, DPI options aur quantity discount tiers.\n\n**Kab use karein**\n- Product page pe available sizes dikhane ke liye\n- Price calculator banane ke liye\n- Setup verify karne ke liye (yeh sabse pehla test hai — agar yeh fail ho to kuch bhi kaam nahi karega)\n\n**Auth:** koi nahi — public endpoint.\n\n**Response mein kya milega**\n- `product` — roll width (22.5\"), min/max height, 12\" steps\n- `sizes[]` — 24 sizes, har ek ka price\n- `quantityTiers[]` — 5+ pe 5%, 10+ pe 10%, 25+ pe 15%\n- `dpiOptions` — [150, 300]\n- `printGuides` — bleed 0.125\", safe zone 0.25\""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Session (START HERE)",
+      "description": "Har cheez yahan se shuru hoti hai. Session banao, phir baaki sab requests us session pe kaam karengi.\n\n`sessionId` aur `sessionToken` automatically save ho jate hain.",
+      "item": [
+        {
+          "name": "Create Session (Guest) ⭐ START HERE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [201];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "",
+                  "// Agli requests ke liye auto-save",
+                  "pm.collectionVariables.set(\"sessionId\", d.session.id);",
+                  "pm.collectionVariables.set(\"sessionToken\", d.token);",
+                  "pm.collectionVariables.set(\"sheetId\", d.session.sheets[0].id);",
+                  "",
+                  "pm.test(\"token mila\", () => pm.expect(d.token).to.be.a(\"string\"));",
+                  "pm.test(\"ek blank sheet\", () => pm.expect(d.session.sheets.length).to.eql(1));",
+                  "pm.test(\"width 22.5 pe pinned\", () => pm.expect(d.session.sheets[0].config.widthIn).to.eql(22.5));",
+                  "",
+                  "console.log(\"✅ Session:\", d.session.id);",
+                  "console.log(\"🔗 Builder URL:\", d.builderUrl);",
+                  "console.log(\"   (is URL ko browser mein kholo — builder wahi session load karega)\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman test sheet\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions"
+              ]
+            },
+            "description": "Naya gang sheet session kholta hai. **Sabse pehle yehi chalao.**\n\n**Kab use karein**\n- Testing ke liye (Postman mein) — yeh version, bina handoff token ke\n- Guest shopper ke liye jo signed in nahi hai\n\n**Kya hota hai**\n- Ek blank sheet ke saath session ban jata hai (22.5\" × 36\")\n- Bearer token milta hai — **sirf ek baar dikhta hai**, server pe hash form mein store hota hai\n- `builderUrl` milta hai — is URL ko iframe mein load karna hai\n\n**Auto-save hone wali variables:** `sessionId`, `sessionToken`, `sheetId`\n\n> **Idempotent nahi hai.** Har call ek naya session banata hai. Resume karne ke liye\n> id + token store karo aur \"Get Session\" use karo."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Session (with Handoff Token)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// modfirst.com ke server jaisa signed handoff token banata hai.",
+                  "// Format: base64url(payload) + '.' + base64url(HMAC-SHA256(payload))",
+                  "",
+                  "const secret = pm.environment.get(\"handoffSecret\") || pm.collectionVariables.get(\"handoffSecret\");",
+                  "",
+                  "if (!secret) {",
+                  "    console.error(\"❌ handoffSecret set nahi hai. Environment mein server ka STORE_HANDOFF_SECRET daalo.\");",
+                  "}",
+                  "",
+                  "const now = Date.now();",
+                  "const claims = {",
+                  "    customerId: \"cus_postman_test\",",
+                  "    cartId: \"cart_postman_test\",",
+                  "    issuedAt: now,",
+                  "    expiresAt: now + 5 * 60 * 1000,   // 5 minutes",
+                  "    reference: \"postman\"",
+                  "};",
+                  "",
+                  "const b64url = (s) => s.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+                  "",
+                  "const payload = b64url(",
+                  "    CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(claims)))",
+                  ");",
+                  "const sig = b64url(",
+                  "    CryptoJS.enc.Base64.stringify(CryptoJS.HmacSHA256(payload, secret))",
+                  ");",
+                  "",
+                  "pm.collectionVariables.set(\"generatedHandoffToken\", payload + \".\" + sig);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [201];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"sessionId\", d.session.id);",
+                  "pm.collectionVariables.set(\"sessionToken\", d.token);",
+                  "pm.collectionVariables.set(\"sheetId\", d.session.sheets[0].id);",
+                  "",
+                  "pm.test(\"customer id bind hui\", () =>",
+                  "    pm.expect(d.session.externalCustomerId).to.eql(\"cus_postman_test\"));",
+                  "pm.test(\"cart id bind hui\", () =>",
+                  "    pm.expect(d.session.externalCartId).to.eql(\"cart_postman_test\"));",
+                  "",
+                  "console.log(\"✅ Session:\", d.session.id, \"| Customer:\", d.session.externalCustomerId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"handoffToken\": \"{{generatedHandoffToken}}\",\n  \"name\": \"Handoff test sheet\",\n  \"quantity\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions"
+              ]
+            },
+            "description": "Wahi endpoint, lekin **signed handoff token** ke saath — jaise modfirst.com production mein karega.\n\n**Kab use karein**\n- Production flow test karne ke liye\n- Jab customer id session se attach karni ho\n\n**Zaroori:** environment mein `handoffSecret` set hona chahiye (server ke\n`STORE_HANDOFF_SECRET` ke barabar). Warna 401 milega.\n\n**Pre-request script** khud token bana deta hai — HMAC-SHA256, 5 minute validity.\nAapko kuch generate nahi karna.\n\n**Production mein:** yeh token aapka server banata hai, browser kabhi nahi.\nAgar secret browser tak pahunch gaya to koi bhi kisi bhi customer ka roop dhar sakta hai."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const s = pm.response.json().session;",
+                  "pm.collectionVariables.set(\"sheetId\", s.sheets[0].id);",
+                  "if (s.sheets[0].elements.length > 0) {",
+                  "    pm.collectionVariables.set(\"elementId\", s.sheets[0].elements[0].id);",
+                  "}",
+                  "",
+                  "console.log(\"Status:\", s.status, \"| Revision:\", s.revision,",
+                  "            \"| Sheets:\", s.sheets.length,",
+                  "            \"| Designs:\", s.sheets.reduce((n, sh) => n + sh.elements.length, 0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "Session ki current state — sheets, elements, assets.\n\n**Kab use karein**\n- Builder load hone pe (yeh builder khud karta hai)\n- Debugging — dekhne ke liye ke server pe kya save hai\n- Resume flow ke liye\n\n**Assets ke saath presigned URLs bhi aate hain** (15 min validity).\n\n> Galat token pe **404** milega, 403 nahi."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Session + Stats/Pricing/Validation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const s = pm.response.json().session;",
+                  "pm.test(\"stats aaye\", () => pm.expect(s.stats).to.be.an(\"object\"));",
+                  "pm.test(\"pricing aayi\", () => pm.expect(s.pricing).to.be.an(\"object\"));",
+                  "pm.test(\"validation aayi\", () => pm.expect(s.validation).to.be.an(\"object\"));",
+                  "",
+                  "console.log(\"Price:\", \"$\" + s.pricing.total.toFixed(2),",
+                  "            \"| Exportable:\", s.validation.exportable,",
+                  "            \"| Issues:\", s.validation.issues.map(i => i.code).join(\", \") || \"none\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}?derived=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}"
+              ],
+              "query": [
+                {
+                  "key": "derived",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Same as \"Get Session\", lekin **teen extra cheezein**:\n\n- `stats` — utilization, print length, material sq ft\n- `pricing` — poora price breakdown\n- `validation` — quality issues\n\n**Kab use karein:** jab ek hi call mein sab kuch chahiye. Alag-alag\n`/pricing` aur `/validate` call karne se behtar hai."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Session (autosave)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const s = pm.response.json().session;",
+                  "console.log(\"Revision ab:\", s.revision, \"| Quantity:\", s.quantity, \"| Name:\", s.name);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 5,\n  \"name\": \"Updated from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "Poori state replace karta hai — builder ka autosave yehi call karta hai.\n\n**Kab use karein**\n- Builder frontend se (har 1.2 second debounce pe)\n- Sirf quantity ya name change karna ho to bhi\n\n**`expectedRevision` kya hai?**\nOptimistic concurrency. Agar aap purana revision bhejte ho to **409** milega —\nmatlab kisi aur tab ne beech mein change kar diya. Reload karo phir save karo.\n\nOmit karo to last-write-wins (jo builder karta hai, kyunki ek hi tab hota hai).\n\n> `sheets` aur `assets` optional hain. Sirf `quantity` bhejna ho to bas wohi bhejo."
+          },
+          "response": []
+        },
+        {
+          "name": "Abandon Session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "console.log(\"Session abandoned. Nayi session banane ke liye \\\"Create Session\\\" phir chalao.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "Session ko abandon karta hai (soft delete — row rehti hai, status `abandoned` ho jata hai).\n\n**Kab use karein**\n- Shopper builder chhod de bina cart mein daale\n- Cleanup ke liye\n\n**Idempotent** — do baar call karne pe bhi 200 hi milega.\n\n> ⚠️ Iske baad us session pe koi bhi mutation 410 dega. Nayi session banani padegi.\n> Testing karte waqt yeh **sabse aakhir mein** chalao."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Assets (Design Upload)",
+      "description": "Design files upload karne ka 3-step process.\n\n**Bytes browser se seedha S3 jate hain** — app server image data proxy nahi karta. Isi liye 3 steps hain.\n\nOrder: Presign → Upload → Register",
+      "item": [
+        {
+          "name": "1. Presign Asset Upload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"assetId\", d.assetId);",
+                  "pm.collectionVariables.set(\"assetS3Key\", d.s3Key);",
+                  "pm.collectionVariables.set(\"assetUploadUrl\", d.url);",
+                  "",
+                  "pm.test(\"key session ke andar hai\", () =>",
+                  "    pm.expect(d.s3Key).to.include(pm.collectionVariables.get(\"sessionId\")));",
+                  "",
+                  "console.log(\"✅ Upload URL ready. Ab \\\"2. Upload File to S3\\\" chalao.\");",
+                  "console.log(\"   Key:\", d.s3Key);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assetId\": \"postman-design-1\",\n  \"contentType\": \"image/png\",\n  \"sizeBytes\": 184320\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/assets/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "assets",
+                "presign"
+              ]
+            },
+            "description": "**Step 1 of 3.** S3 ke liye presigned PUT URL deta hai.\n\n**Kab use karein:** jab shopper file select kare, upload se pehle.\n\n**Kya wapas milta hai**\n- `url` — is pe seedha PUT karo (15 min validity)\n- `s3Key` — step 3 mein chahiye hoga\n- `requiredHeaders` — **exactly yehi Content-Type bhejna hai**, warna S3 signature reject kar dega\n\n**Allowed types:** PNG, JPEG, WebP, GIF, SVG, AVIF\n\n**Idempotent** — same `assetId` pe same key milegi, to retry safe hai.\n\n> `assetId` aap khud banate ho (koi bhi unique string). Isi id se baad mein\n> asset ko refer karoge."
+          },
+          "response": []
+        },
+        {
+          "name": "2. Upload File to S3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"S3 ne accept kiya\", function () {",
+                  "    if (pm.response.code !== 200) {",
+                  "        throw new Error(\"S3 upload fail: \" + pm.response.code + \" \" + pm.response.text().slice(0, 300));",
+                  "    }",
+                  "});",
+                  "",
+                  "console.log(\"✅ File S3 pe chala gaya. Ab \\\"3. Register Asset\\\" chalao.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": null
+              }
+            },
+            "url": {
+              "raw": "{{assetUploadUrl}}",
+              "host": [
+                "{{assetUploadUrl}}"
+              ]
+            },
+            "description": "**Step 2 of 3.** File ke bytes seedha S3 pe.\n\n**Postman mein kya karna hai**\n1. Body tab kholo\n2. \"binary\" select karo\n3. **Select File** pe click kar ke apni PNG choose karo\n4. Send\n\n**Zaroori baatein**\n- `Content-Type` **wahi** hona chahiye jo presign mein bheja tha (yahan `image/png`)\n- Yeh request `{{baseUrl}}` pe nahi jati — S3 pe jati hai\n- Auth header ki zaroorat nahi — URL khud signed hai\n\n> **Browser se yeh fail ho sakti hai** agar S3 bucket ka CORS rule set na ho.\n> Postman se hamesha chalegi (CORS sirf browser pe apply hota hai).\n> Fix: `docs/AWS-SETUP.md` §3 dekho."
+          },
+          "response": []
+        },
+        {
+          "name": "3. Register Asset",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200,201];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const a = pm.response.json().asset;",
+                  "pm.collectionVariables.set(\"assetId\", a.id);",
+                  "",
+                  "console.log(\"✅ Asset registered:\", a.name);",
+                  "console.log(\"   Ab \\\"5. Elements → Place Asset on Sheet\\\" chalao.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{assetId}}\",\n  \"s3Key\": \"{{assetS3Key}}\",\n  \"name\": \"my-design.png\",\n  \"mimeType\": \"image/png\",\n  \"naturalWidth\": 1200,\n  \"naturalHeight\": 600,\n  \"sizeBytes\": 184320,\n  \"dpi\": 300\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/assets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "assets"
+              ]
+            },
+            "description": "**Step 3 of 3.** Upload ho chuki file ko session mein register karta hai.\n\n**Kab use karein:** S3 PUT successful hone ke turant baad.\n\n**Zaroori fields**\n- `id` — wahi `assetId` jo presign mein use kiya\n- `s3Key` — presign response se\n- `naturalWidth` / `naturalHeight` — image ke actual pixels (builder isse default print size nikalta hai)\n- `dpi` — source DPI (default 300)\n\n**Upsert hai** — same `id` dobara bhejne se update hota hai, duplicate nahi banta.\nIsi liye crop / background-removal / upscale ke baad dobara register karna safe hai.\n\n> `s3Key` session ke apne prefix ke andar hona chahiye, warna **403**."
+          },
+          "response": []
+        },
+        {
+          "name": "List Assets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const a = pm.response.json().assets;",
+                  "console.log(\"Assets:\", a.length);",
+                  "a.forEach(x => console.log(\"  -\", x.name, x.naturalWidth + \"x\" + x.naturalHeight));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/assets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "assets"
+              ]
+            },
+            "description": "Session ki saari uploaded designs, har ek ka fresh presigned download URL ke saath.\n\n**Kab use karein:** library sidebar dikhane ke liye, ya debug karne ke liye ke kya upload hua.\n\n> URLs 15 minute mein expire ho jate hain — store mat karo, dobara fetch karo."
+          },
+          "response": []
+        },
+        {
+          "name": "Rename Asset",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"renamed-design.png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/assets/{{assetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "assets",
+                "{{assetId}}"
+              ]
+            },
+            "description": "Sirf naam badalta hai. Bytes replace karne ke liye dobara upload karo (3-step process phir se)."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Asset",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/assets/{{assetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "assets",
+                "{{assetId}}"
+              ]
+            },
+            "description": "Asset delete karta hai **aur uske saare placements bhi** sheet se hata deta hai.\n\nYeh builder ke apne behaviour jaisa hai — koi element kabhi missing image ko point nahi karega.\n\n**Idempotent** — jo asset hai hi nahi, usko delete karne pe bhi 200.\n\nS3 object bhi delete hota hai (best-effort — fail ho to request fail nahi hoti)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Sheets",
+      "description": "Sheet configuration — height, DPI, background, snapping.\n\n**Width hamesha 22.5\" hoti hai** (roll ki width) — change nahi ho sakti.",
+      "item": [
+        {
+          "name": "List Sheets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"sheetId\", d.sheets[0].id);",
+                  "d.sheets.forEach(s => console.log(s.name + \":\", s.config.widthIn + \"\\\" x \" + s.config.heightIn + \"\\\"\",",
+                  "    \"| used:\", (s.stats ? (s.stats.usedPct * 100).toFixed(1) + \"%\" : \"-\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets"
+              ]
+            },
+            "description": "Saari sheets, har ek ke utilization stats ke saath.\n\n**Kab use karein:** sheet tabs dikhane ke liye, ya yeh dekhne ke liye ke kitni space use hui."
+          },
+          "response": []
+        },
+        {
+          "name": "Add Sheet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [201];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const s = pm.response.json().sheet;",
+                  "console.log(\"✅ Sheet added:\", s.name, s.config.widthIn + \"\\\" x \" + s.config.heightIn + \"\\\"\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sheet 2\",\n  \"heightIn\": 48\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets"
+              ]
+            },
+            "description": "Nayi sheet add karta hai. Global settings (DPI, snapping, grid) purani sheet se inherit hoti hain.\n\n**Kab use karein:** jab shopper ka design ek sheet mein na aaye, ya wo alag batch chahta ho.\n\n`heightIn` `normalizeHeight()` se snap hoti hai — 24\" se 300\" tak, 12\" ke steps mein.\nYani 37 bhejo to 48 mil jayega.\n\n**Max 60 sheets** per session.\n\n---\n\n> ### ⚠️ Sheet add kar ke KHALI mat chhodo\n>\n> Validation **saari sheets** pe chalti hai. Ek bhi khali sheet ho to\n> `empty-sheet` **error** aata hai, `exportable: false` ho jata hai, aur\n> **Add to Cart 422 se block ho jata hai**.\n>\n> Sheet add karne ke baad ya to us pe designs rakho, ya \"Delete Sheet\" se\n> hata do.\n>\n> Testing karte waqt yeh sabse common ghalti hai — finalize 422 de to sabse\n> pehle \"Validate\" chala kar dekho."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Sheet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}"
+              ]
+            },
+            "description": "Ek sheet aur uske stats."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Sheet (height / DPI / background)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const s = pm.response.json().sheet;",
+                  "pm.test(\"width 22.5 pe pinned\", () => pm.expect(s.config.widthIn).to.eql(22.5));",
+                  "console.log(\"Height:\", s.config.heightIn + \"\\\"\", \"(37 bhejte to 48 milta — 12\\\" steps)\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Main sheet\",\n  \"config\": {\n    \"heightIn\": 48,\n    \"dpi\": 300,\n    \"background\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}"
+              ]
+            },
+            "description": "Sheet rename ya reconfigure karta hai.\n\n**⚠️ Do tarah ke settings hain:**\n\n| Per-sheet (sirf isi sheet pe) | Global (SAARI sheets pe) |\n|---|---|\n| `heightIn` | `dpi`, `background`, `showBleed`, `showSafeZone`, `snapToGrid`, `snapToEdges`, `gridSizeIn` |\n\nYeh builder ke `setSheet()` jaisa hi behaviour hai — global keys sab sheets pe\npropagate hoti hain.\n\n**Height snapping:** 37 → 48 (12\" steps).\n**Width:** 22.5 pe pinned, bhejne ka koi fayda nahi.\n**DPI:** sirf 150 ya 300 (aur kuch bheja to 400)."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Sheet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200,422];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "if (pm.response.code === 422) {",
+                  "    console.log(\"ℹ️ Aakhri sheet delete nahi hoti — yeh expected hai.\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}"
+              ]
+            },
+            "description": "Sheet delete karta hai.\n\n> **Aakhri sheet delete nahi ho sakti** — 422 milega. Session mein hamesha\n> kam se kam ek sheet honi chahiye. Uske designs clear karne ke liye\n> \"Clear Sheet\" use karo."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Elements (Designs on Sheet)",
+      "description": "Sheet pe designs rakhna aur unhein move/resize/rotate karna.\n\n`x`/`y` element ka **center** hota hai, top-left nahi. Sab measurements **inches** mein.",
+      "item": [
+        {
+          "name": "Place Asset on Sheet (N copies) ⭐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [201];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const els = pm.response.json().elements;",
+                  "pm.collectionVariables.set(\"elementId\", els[0].id);",
+                  "",
+                  "pm.test(\"saari copies bani\", () => pm.expect(els.length).to.eql(6));",
+                  "const positions = new Set(els.map(e => e.x + ',' + e.y));",
+                  "pm.test(\"copies alag-alag jagah hain\", () => pm.expect(positions.size).to.eql(els.length));",
+                  "",
+                  "console.log(\"✅\", els.length, \"copies rakh di gayin\");",
+                  "els.forEach(e => console.log(\"   \", e.name, \"@\", e.x.toFixed(2) + \"\\\", \" + e.y.toFixed(2) + \"\\\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assetId\": \"{{assetId}}\",\n  \"widthIn\": 4,\n  \"heightIn\": 2,\n  \"quantity\": 6\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}/elements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}",
+                "elements"
+              ]
+            },
+            "description": "Uploaded design ki N copies sheet pe rakhta hai.\n\n**Kab use karein:** jab shopper size aur quantity choose kare (PlacementModal jaisa).\n\n**Positions automatic** — `findFreePlacement()` se, taake copies ek dusre ke upar\nna chadhein balke saath-saath lagein.\n\n**Fields**\n- `assetId` — registered asset (zaroori)\n- `widthIn` / `heightIn` — print size inches mein (optional — asset ke DPI se default nikal aata hai)\n- `quantity` — kitni copies (1–500)\n\n> Agar asset session mein registered nahi hai to **422** milega.\n> Pehle \"3. Assets\" wala flow complete karo."
+          },
+          "response": []
+        },
+        {
+          "name": "Add Text Elements (no upload needed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [201,409];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "if (pm.response.code === 409) {",
+                  "    console.log(\"ℹ️ Yeh ids pehle se hain. Nayi session banao ya ids badlo.\");",
+                  "} else {",
+                  "    const els = pm.response.json().elements;",
+                  "    pm.collectionVariables.set(\"elementId\", els[0].id);",
+                  "    console.log(\"✅\", els.length, \"text elements add ho gaye (ek hi jagah — Auto-Nest chala kar dekho)\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"elements\": [\n    {\n      \"id\": \"pm-text-0\",\n      \"type\": \"text\",\n      \"name\": \"Text 0\",\n      \"text\": \"MODFIRST 0\",\n      \"x\": 11.25,\n      \"y\": 18,\n      \"widthIn\": 6,\n      \"heightIn\": 1.5,\n      \"rotation\": 0,\n      \"flipX\": false,\n      \"flipY\": false,\n      \"opacity\": 1,\n      \"locked\": false,\n      \"visible\": true,\n      \"fontFamily\": \"Inter\",\n      \"fontSize\": 96,\n      \"fontWeight\": 700,\n      \"italic\": false,\n      \"underline\": false,\n      \"align\": \"center\",\n      \"color\": \"#111111\",\n      \"outlineColor\": \"#ffffff\",\n      \"outlineWidth\": 0,\n      \"letterSpacing\": 0,\n      \"lineHeight\": 1.15\n    },\n    {\n      \"id\": \"pm-text-1\",\n      \"type\": \"text\",\n      \"name\": \"Text 1\",\n      \"text\": \"MODFIRST 1\",\n      \"x\": 11.25,\n      \"y\": 18,\n      \"widthIn\": 6,\n      \"heightIn\": 1.5,\n      \"rotation\": 0,\n      \"flipX\": false,\n      \"flipY\": false,\n      \"opacity\": 1,\n      \"locked\": false,\n      \"visible\": true,\n      \"fontFamily\": \"Inter\",\n      \"fontSize\": 96,\n      \"fontWeight\": 700,\n      \"italic\": false,\n      \"underline\": false,\n      \"align\": \"center\",\n      \"color\": \"#111111\",\n      \"outlineColor\": \"#ffffff\",\n      \"outlineWidth\": 0,\n      \"letterSpacing\": 0,\n      \"lineHeight\": 1.15\n    },\n    {\n      \"id\": \"pm-text-2\",\n      \"type\": \"text\",\n      \"name\": \"Text 2\",\n      \"text\": \"MODFIRST 2\",\n      \"x\": 11.25,\n      \"y\": 18,\n      \"widthIn\": 6,\n      \"heightIn\": 1.5,\n      \"rotation\": 0,\n      \"flipX\": false,\n      \"flipY\": false,\n      \"opacity\": 1,\n      \"locked\": false,\n      \"visible\": true,\n      \"fontFamily\": \"Inter\",\n      \"fontSize\": 96,\n      \"fontWeight\": 700,\n      \"italic\": false,\n      \"underline\": false,\n      \"align\": \"center\",\n      \"color\": \"#111111\",\n      \"outlineColor\": \"#ffffff\",\n      \"outlineWidth\": 0,\n      \"letterSpacing\": 0,\n      \"lineHeight\": 1.15\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}/elements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}",
+                "elements"
+              ]
+            },
+            "description": "Pre-built elements directly add karta hai — text ke liye, ya jab aapke paas exact coordinates hon.\n\n**Kab use karein**\n- Text designs ke liye (koi upload nahi chahiye)\n- Testing ke liye — asset upload kiye baghair sheet bharne ke liye ⭐\n- Purani sheet import karne ke liye\n\n**Har element ke required fields:** `id`, `type`, `x`, `y`, `widthIn`, `heightIn`\n\n> `id` session mein unique hona chahiye — duplicate pe **409**.\n> Yeh request 3 text elements ek hi jagah rakhti hai (jaan boojh kar) taake\n> aap \"Auto-Nest\" ka asar dekh sakein."
+          },
+          "response": []
+        },
+        {
+          "name": "List Elements",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const els = pm.response.json().elements;",
+                  "console.log(\"Elements:\", els.length);",
+                  "els.slice(0, 10).forEach(e => console.log(\"  \", e.type, e.name,",
+                  "    e.widthIn.toFixed(1) + \"x\" + e.heightIn.toFixed(1) + \"\\\"\",",
+                  "    \"@\", e.x.toFixed(1) + \",\" + e.y.toFixed(1),",
+                  "    e.rotation ? \"rot \" + e.rotation + \"°\" : \"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}/elements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}",
+                "elements"
+              ]
+            },
+            "description": "Sheet ke saare designs."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Element (move / resize / rotate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const e = pm.response.json().element;",
+                  "console.log(\"✅ Updated:\", e.widthIn + \"x\" + e.heightIn + \"\\\"\", \"rot\", e.rotation + \"°\",",
+                  "            \"@\", e.x + \",\" + e.y);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"widthIn\": 6,\n  \"heightIn\": 3,\n  \"rotation\": 90,\n  \"x\": 8,\n  \"y\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}/elements/{{elementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}",
+                "elements",
+                "{{elementId}}"
+              ]
+            },
+            "description": "Design ki properties update karta hai.\n\n**Kab use karein:** jab shopper canvas pe drag, resize ya rotate kare.\n\n**Kya change kar sakte ho**\n- Position: `x`, `y` (center, inches)\n- Size: `widthIn`, `heightIn`\n- `rotation` (degrees, clockwise), `flipX`, `flipY`\n- `opacity` (0–1), `locked`, `visible`\n- Text ke liye: `text`, `fontSize`, `color`, `fontWeight`, waghera\n\n**Kya change NAHI kar sakte:** `id` aur `type` — immutable hain.\n\nPatch stored element pe merge hota hai phir **poora re-validate** hota hai, to\npartial update kabhi invalid element nahi bana sakta.\n\n> `opacity: 5` bhejo to 400 milega (0–1 range)."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Element",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}/elements/{{elementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}",
+                "elements",
+                "{{elementId}}"
+              ]
+            },
+            "description": "Ek design hata deta hai.\n\n**Idempotent** — jo pehle se nahi hai usko delete karne pe bhi 200, 404 nahi.\nTo retry karna safe hai."
+          },
+          "response": []
+        },
+        {
+          "name": "Clear Sheet (delete all elements)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/sheets/{{sheetId}}/elements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "sheets",
+                "{{sheetId}}",
+                "elements"
+              ]
+            },
+            "description": "Sheet ke saare designs hata deta hai, sheet khud rehti hai.\n\n**Kab use karein:** \"Clear\" button, ya aakhri sheet ko khali karne ke liye\n(kyunki wo delete nahi ho sakti)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Calculations",
+      "description": "Layout, pricing, validation, preview.\n\n**Yeh saari values builder ke apne modules se aati hain** — koi formula dobara nahi likha gaya. Nesting `lib/nesting/engine.ts` se, pricing `lib/presets.ts` se, checks `lib/export/quality.ts` se.",
+      "item": [
+        {
+          "name": "Auto-Nest (arrange designs) ⭐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "const r = d.results[0];",
+                  "",
+                  "if (r.stats) {",
+                  "    console.log(\"✅ Nested:\", r.stats.placed, \"designs |\",",
+                  "                \"utilization\", (r.stats.utilization * 100).toFixed(1) + \"% |\",",
+                  "                r.stats.strategy, \"|\", r.stats.durationMs + \"ms\");",
+                  "    if (r.overflowIds.length) {",
+                  "        console.log(\"⚠️ \", r.overflowIds.length, \"fit nahi hue. Suggested height:\",",
+                  "                    r.suggestedHeightIn + \"\\\"\");",
+                  "    }",
+                  "} else {",
+                  "    console.log(\"ℹ️ Sheet khali hai — nest karne ko kuch nahi.\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"options\": {\n    \"mode\": \"compact\",\n    \"optimization\": \"balanced\",\n    \"spacing\": 0.125,\n    \"margin\": 0.125,\n    \"allowRotation\": true,\n    \"allowScale\": false\n  },\n  \"apply\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/layout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "layout"
+              ]
+            },
+            "description": "Designs ko automatically arrange karta hai — space waste na ho.\n\n**Kab use karein:** jab shopper \"Auto-Nest\" pe click kare, ya designs overlap kar rahe hon.\n\n**Options**\n- `mode` — `compact` (default) | `grid` | `rows` | `production`\n- `optimization` — `fast` | `balanced` (default) | `maximum`\n- `spacing` — designs ke beech gap (inches, default 0.125)\n- `margin` — sheet edge se inset (default 0.125)\n- `allowRotation` — 90° rotate kar sakta hai (default true)\n- `allowScale` — designs chhote kar sakta hai (default false)\n- `apply` — `false` karo to sirf calculate hoga, save nahi (**dry run**)\n\n**Response mein**\n- `stats.utilization` — kitni space use hui (0–1)\n- `stats.placed` / `overflow` — kitne fit hue, kitne nahi\n- `suggestedHeightIn` — agar overflow hai, to kitni height chahiye\n\n> Pehle \"Add Text Elements\" chalao (wo sab ek jagah rakhte hain), phir yeh —\n> `overlap` warning gayab ho jayegi."
+          },
+          "response": []
+        },
+        {
+          "name": "Required Sheet Height (dry run)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "pm.response.json().sheets.forEach(s =>",
+                  "    console.log(s.name + \":\", \"abhi\", s.currentHeightIn + \"\\\"\",",
+                  "                \"| chahiye\", (s.requiredHeightIn || \"-\") + \"\\\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/layout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "layout"
+              ]
+            },
+            "description": "Har sheet ke liye sabse chhoti valid height batata hai jisme sab designs aa jayen.\n\n**Kab use karein:** \"Extend sheet\" suggest karne se pehle. Kuch save nahi hota.\n\nHeight `normalizeHeight()` se snapped aati hai (12\" steps)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Pricing ⭐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const p = pm.response.json().pricing;",
+                  "pm.test(\"cents integer hain\", () => {",
+                  "    pm.expect(Number.isInteger(p.unitPriceCents)).to.be.true;",
+                  "    pm.expect(Number.isInteger(p.totalPriceCents)).to.be.true;",
+                  "});",
+                  "",
+                  "console.log(\"Quantity:\", p.quantity);",
+                  "console.log(\"Unit price:\", p.formatted.unitPrice);",
+                  "console.log(\"Discount:\", (p.discount * 100) + \"%\");",
+                  "console.log(\"Total:\", p.formatted.total, \"(\" + p.totalPriceCents + \" cents)\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/pricing?quantity=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "pricing"
+              ],
+              "query": [
+                {
+                  "key": "quantity",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Session ki price calculate karta hai. **Kuch save nahi hota** — har keystroke pe call kar sakte ho.\n\n**`?quantity=`** — koi bhi quantity ki price dekh lo bina store kiye.\nOmit karo to session ki stored quantity use hogi.\n\n**Pricing formula (`lib/presets.ts` se)**\n- Area × $0.014 per square inch\n- Minimum $5 per sheet\n- Discounts: **5+ pe 5%**, **10+ pe 10%**, **25+ pe 15%**\n\n**Multi-sheet:** har sheet ki price alag nikal kar jama ki jati hai.\n\n> **Cents use karo** (`unitPriceCents`, `totalPriceCents`) — float nahi.\n> Cart mein rounding issues se bachne ke liye."
+          },
+          "response": []
+        },
+        {
+          "name": "Set Quantity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const p = pm.response.json().pricing;",
+                  "console.log(\"Quantity set:\", p.quantity, \"| Discount:\", (p.discount * 100) + \"% | Total:\", p.formatted.total);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/pricing",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "pricing"
+              ]
+            },
+            "description": "Quantity store karta hai aur nayi price return karta hai.\n\n**Kab use karein:** jab shopper quantity change kare aur wo save honi chahiye.\n\nSirf preview chahiye to `GET /pricing?quantity=N` behtar hai — wo kuch save nahi karta.\n\nRange: 1–999."
+          },
+          "response": []
+        },
+        {
+          "name": "Validate (pre-flight checks) ⭐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const v = pm.response.json();",
+                  "console.log(\"Exportable:\", v.exportable ? \"✅ HAAN\" : \"❌ NAHI\");",
+                  "if (v.issues.length === 0) {",
+                  "    console.log(\"Koi issue nahi.\");",
+                  "} else {",
+                  "    v.issues.forEach(i => console.log(\" \", i.severity === \"error\" ? \"❌\" : \"⚠️\", i.code + \":\", i.message));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "validate"
+              ]
+            },
+            "description": "Print se pehle quality checks chalata hai. **Add to Cart se pehle hamesha yeh call karo.**\n\n**Kya check hota hai**\n\n| Code | Severity | Matlab |\n|------|----------|--------|\n| `empty-sheet` | ❌ error | Sheet pe koi visible design nahi |\n| `missing-asset` | ❌ error | Element ka source image nahi mila |\n| `low-dpi` | ⚠️ warning | Design 150 DPI se neeche print hogi |\n| `overlap` | ⚠️ warning | Designs ek dusre pe chadh rahe hain |\n| `out-of-bounds` | ⚠️ warning | Artwork sheet se bahar hai |\n\n**`exportable: true`** ka matlab koi **error** nahi hai.\n**Warnings block nahi karti** — shopper unhein acknowledge kar deta hai.\n\n> Finalize khud bhi yeh check dobara chalata hai. Client skip kar de ya state\n> badal jaye to wahan bhi rok diya jayega.\n\n---\n\n> ### 💡 `empty-sheet` sabse zyada aata hai\n>\n> Yeh check **saari sheets** pe chalta hai, sirf active pe nahi. Agar aapne\n> \"Add Sheet\" chalaya tha aur us pe kuch nahi rakha, to wahi sheet block kar\n> rahi hai.\n>\n> Response ke `sheets[]` array mein dekho — har sheet ke apne issues alag\n> se milte hain, to pata chal jayega ke kaun si sheet problem hai."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Preview Data",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "console.log(\"Ready for cart:\", d.readyForCart ? \"✅\" : \"❌\");",
+                  "console.log(\"Total:\", d.pricing.formatted.total, \"| Print length:\", d.totals.printLengthLabel);",
+                  "d.sheets.forEach(s => console.log(\" \", s.name + \":\", s.widthIn + 'x' + s.heightIn + '\"',",
+                  "    \"→\", s.outputPx.width + \"x\" + s.outputPx.height + \"px @\" + s.dpi + \"dpi\",",
+                  "    \"|\", s.placements.length, \"designs\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "preview"
+              ]
+            },
+            "description": "Canvas load kiye baghair preview banane ke liye poora data.\n\n**Kab use karein**\n- Cart page pe chhoti si preview dikhane ke liye\n- Admin panel mein order dekhne ke liye\n- Email confirmation mein\n\n**Kya milta hai**\n- Sheet geometry + `outputPx` (final print file ka pixel size)\n- Har design ka bounding box (`elementAABB()` se — wahi geometry jo canvas use karta hai)\n- Asset URLs (presigned)\n- Stats, pricing, validation\n- `readyForCart` — abhi finalize accept hoga ya nahi\n\n> Yeh **render nahi** karta. Actual PNG/PDF browser mein bante hain."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Add to Cart (Finalize)",
+      "description": "Finished sheet ko cart item mein badalna. 3 steps.\n\n**Print files browser mein render hoti hain** (canvas chahiye), phir S3 pe upload hoti hain, phir finalize call hota hai.\n\nOrder: Presign Artifacts → Upload → Finalize",
+      "item": [
+        {
+          "name": "1. Presign Artifacts",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Naya order id banata hai: GS-YYYYMMDD-XXXX",
+                  "// (Crockford base32 — I, L, O, U nahi hote taake confusion na ho)",
+                  "",
+                  "const A = \"0123456789ABCDEFGHJKMNPQRSTVWXYZ\";",
+                  "const d = new Date();",
+                  "const date = d.getUTCFullYear() +",
+                  "            String(d.getUTCMonth() + 1).padStart(2, \"0\") +",
+                  "            String(d.getUTCDate()).padStart(2, \"0\");",
+                  "",
+                  "let suffix = \"\";",
+                  "for (let i = 0; i < 4; i++) suffix += A[Math.floor(Math.random() * 32)];",
+                  "",
+                  "const orderId = \"GS-\" + date + \"-\" + suffix;",
+                  "pm.collectionVariables.set(\"orderId\", orderId);",
+                  "console.log(\"Order id:\", orderId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "const u = d.uploads[0];",
+                  "pm.collectionVariables.set(\"artifactUploadUrl\", u.url);",
+                  "pm.collectionVariables.set(\"artifactS3Key\", u.s3Key);",
+                  "pm.collectionVariables.set(\"artifactName\", u.name);",
+                  "",
+                  "console.log(\"✅ Order:\", d.orderId);",
+                  "console.log(\"   Ab \\\"2. Upload Print File\\\" chalao.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"files\": [\n    {\n      \"name\": \"gangsheet-300dpi.png\",\n      \"format\": \"png\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/artifacts/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "artifacts",
+                "presign"
+              ]
+            },
+            "description": "**Step 1 of 3.** Rendered print files ke liye presigned PUT URLs.\n\n**Kab use karein:** browser mein PNG/PDF render hone ke baad, upload se pehle.\n\n**`orderId`** format `GS-YYYYMMDD-XXXX` hona chahiye.\nPre-request script **automatically bana deta hai** — aapko kuch nahi karna.\n\nFiles order ke apne prefix mein jati hain:\n`gang-sheets/{sessionId}/orders/{orderId}/`\n\nMax 60 files per order."
+          },
+          "response": []
+        },
+        {
+          "name": "2. Upload Print File to S3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"S3 ne accept kiya\", function () {",
+                  "    if (pm.response.code !== 200) {",
+                  "        throw new Error(\"Upload fail: \" + pm.response.code + \" \" + pm.response.text().slice(0, 300));",
+                  "    }",
+                  "});",
+                  "",
+                  "const size = pm.request.body && pm.request.body.file ? 0 : 0;",
+                  "console.log(\"✅ Print file upload ho gayi. Ab \\\"3. Finalize\\\" chalao.\");",
+                  "console.log(\"   ⚠️ Finalize mein sizeBytes apni file ke hisaab se set karna.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": null
+              }
+            },
+            "url": {
+              "raw": "{{artifactUploadUrl}}",
+              "host": [
+                "{{artifactUploadUrl}}"
+              ]
+            },
+            "description": "**Step 2 of 3.** Rendered print file S3 pe.\n\n**Postman mein:** Body → binary → Select File → koi bhi PNG choose karo.\n\nReal flow mein yeh file builder khud render karta hai (`lib/export/png.ts`) —\ncanvas chahiye hoti hai, is liye server pe nahi ho sakta.\n\n> Finalize check karta hai ke file **waqai** S3 pe pahunchi hai. Yeh step skip\n> karoge to finalize **422** dega."
+          },
+          "response": []
+        },
+        {
+          "name": "3. Finalize (Add to Cart) ⭐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200,201];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "const c = d.cartItem;",
+                  "",
+                  "if (d.created === false) {",
+                  "    console.log(\"ℹ️ Yeh order pehle se tha — wahi wapas mila (idempotency kaam kar rahi hai).\");",
+                  "}",
+                  "",
+                  "pm.test(\"cents integer hain\", () => pm.expect(Number.isInteger(c.totalPriceCents)).to.be.true);",
+                  "pm.test(\"signature hai\", () => pm.expect(c.verification).to.not.be.null);",
+                  "",
+                  "console.log(\"✅ CART ITEM BAN GAYA\");",
+                  "console.log(\"   Order:\", c.orderId);",
+                  "console.log(\"   SKU:\", c.sku);",
+                  "console.log(\"   Qty:\", c.quantity, \"x $\" + c.unitPrice.toFixed(2), \"= $\" + c.totalPrice.toFixed(2));",
+                  "console.log(\"   Cents:\", c.unitPriceCents, \"/\", c.totalPriceCents);",
+                  "console.log(\"   Sheets:\", c.metrics.sheetCount, \"| Print:\", c.metrics.printLengthLabel, \"| DPI:\", c.metrics.dpi);",
+                  "console.log(\"\");",
+                  "console.log(\"   Ab \\\"8. Store Server-to-Server → Get Cart Item\\\" chalao.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Gang-Sheet-Token",
+                "value": "{{sessionToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"name\": \"Postman test order\",\n  \"quantity\": 10,\n  \"agreedToTerms\": true,\n  \"artifacts\": [\n    {\n      \"name\": \"{{artifactName}}\",\n      \"s3Key\": \"{{artifactS3Key}}\",\n      \"format\": \"png\",\n      \"sizeBytes\": 1024\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/sessions/{{sessionId}}/finalize",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "sessions",
+                "{{sessionId}}",
+                "finalize"
+              ]
+            },
+            "description": "**Step 3 of 3.** Cart item banata hai. Yeh \"Add to Cart\" button call karta hai.\n\n**Server yeh sab check karta hai**\n1. `agreedToTerms` **true** hona chahiye (rights acknowledgement)\n2. Validation dobara chalti hai — koi blocking issue ho to 422\n3. Har declared artifact S3 pe **waqai maujood** hai (ListBucket se verify)\n4. **Price stored state se dobara calculate hoti hai** — request body se nahi\n\n> **Price forge nahi ho sakti.** Body mein price bhejne ka koi fayda nahi —\n> server apni calculation use karta hai.\n\n**Idempotent on `orderId`** ⭐\nSame order id dobara bhejo to **200** milega (201 nahi) aur wahi original item\nwapas aayega. Double-click ya retry se duplicate order kabhi nahi banega.\n\n**Iske baad session lock ho jata hai** — koi bhi edit 409 dega.\n\n**Response mein**\n- `cartItem.unitPriceCents` / `totalPriceCents` — cart mein yehi use karo\n- `cartItem.metrics` — sheet count, print length, DPI (cart pe dikhane ke liye)\n- `cartItem.artifacts[].url` — download links (15 min)\n- `cartItem.verification.signature` — HMAC, price verify karne ke liye\n\n> `sizeBytes` apni uploaded file ka actual size daalo."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Store Server-to-Server 🔑",
+      "description": "**modfirst.com ke backend ke liye.** Sirf `STORE_API_KEY` se chalte hain.\n\n⚠️ Yeh endpoints **wo price return karte hain jo shop charge karegi** — is liye shopper ke browser se kabhi call nahi hone chahiye. Session token yahan kaam nahi karega (401 milega).",
+      "item": [
+        {
+          "name": "Get Cart Item (authoritative price) ⭐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const c = pm.response.json().cartItem;",
+                  "console.log(\"Order:\", c.orderId, \"| Status:\", c.status);",
+                  "console.log(\"AUTHORITATIVE PRICE:\", c.totalPriceCents, \"cents = $\" + (c.totalPriceCents / 100).toFixed(2));",
+                  "console.log(\"Customer:\", c.externalCustomerId || \"(guest)\");",
+                  "console.log(\"Files:\");",
+                  "c.artifacts.forEach(a => console.log(\"  -\", a.name, \"(\" + (a.sizeBytes / 1024 / 1024).toFixed(1) + \" MB)\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{storeApiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/cart-items/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "cart-items",
+                "{{orderId}}"
+              ]
+            },
+            "description": "Order ka authoritative record. **Cart mein add karne se pehle yehi call karo.**\n\n**Kab use karein**\n- Jab builder se `postMessage` aaye — us payload pe bharosa mat karo, yeh call karo\n- Checkout ke waqt price confirm karne ke liye\n- Production ke liye fresh download links lene ke liye\n\n**Auth:** `Authorization: Bearer {{storeApiKey}}`\n\n**Kyun zaroori hai?**\n`postMessage` payload browser se hokar aata hai. Yahan se aayi price\nauthoritative hai — direct database se.\n\n**Fresh URLs** — har call pe naye presigned links milte hain (purane 15 min mein expire ho jate hain).\n\n> Environment mein `storeApiKey` set karo, warna 401."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Cart Item + Full Snapshot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const c = pm.response.json().cartItem;",
+                  "pm.test(\"snapshot aaya\", () => pm.expect(c.snapshot).to.be.an(\"object\"));",
+                  "console.log(\"Snapshot mein sheets:\", c.snapshot.sheets.length,",
+                  "            \"| assets:\", c.snapshot.assets.length);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{storeApiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/cart-items/{{orderId}}?snapshot=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "cart-items",
+                "{{orderId}}"
+              ],
+              "query": [
+                {
+                  "key": "snapshot",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Same, lekin poori builder state bhi (`snapshot`).\n\n**Kab use karein**\n- Reprint karna ho\n- Support ko dekhna ho ke shopper ne kya banaya tha\n- Order ko naye session mein restore karna ho\n\n> Response **bada** hota hai — sirf zaroorat pe use karo, normal cart flow mein nahi."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Cart Item Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "console.log(\"✅ Status update ho gaya:\", pm.response.json().status);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{storeApiKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"added\",\n  \"externalCartId\": \"cart_12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gang-sheet/cart-items/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gang-sheet",
+                "cart-items",
+                "{{orderId}}"
+              ]
+            },
+            "description": "Store batata hai ke line item ka kya hua.\n\n**Kab use karein**\n- `added` — cart mein successfully chala gaya\n- `failed` — cart ne reject kar diya\n\nYeh sirf **informational** hai — support ko pata chalta hai ke kaun se orders\nban to gaye lekin cart tak nahi pahunche.\n\n**Idempotent.**"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "9. Health & Docs",
+      "description": "Setup verify karne ke liye. Sabse pehle yehi chalao agar kuch kaam na kar raha ho.",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const d = pm.response.json();",
+                  "pm.test(\"database connected\", () => pm.expect(d.db).to.be.true);",
+                  "pm.test(\"S3 configured\", () => pm.expect(d.s3Configured).to.be.true);",
+                  "console.log(\"DB:\", d.db ? \"✅\" : \"❌\", \"| S3:\", d.s3Configured ? \"✅\" : \"❌\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health/db",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health",
+                "db"
+              ]
+            },
+            "description": "Database aur S3 configuration check karta hai.\n\n**Sab theek hone pe:**\n```json\n{ \"dbConfigured\": true, \"s3Configured\": true, \"db\": true }\n```\n\n| Field | `false` ho to |\n|-------|----------------|\n| `dbConfigured` | `DB_HOST`/`DB_NAME` env mein set nahi |\n| `db` | Database reachable nahi (credentials ya security group) |\n| `s3Configured` | `AWS_BUCKET_NAME`/`AWS_REGION` set nahi |\n\n**Kuch kaam na kare to sabse pehle yeh chalao.**"
+          },
+          "response": []
+        },
+        {
+          "name": "OpenAPI Spec",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ok = [200];",
+                  "const passed = ok.includes(pm.response.code);",
+                  "",
+                  "pm.test(\"status is \" + ok.join(\" or \"), function () {",
+                  "    if (!passed) {",
+                  "        let detail = pm.response.text();",
+                  "        try { const b = pm.response.json(); if (b.error) detail = b.error.code + \" — \" + b.error.message; } catch (e) {}",
+                  "        throw new Error(pm.response.code + \": \" + detail);",
+                  "    }",
+                  "});",
+                  "",
+                  "// Error body pe aage ka script mat chalao — warna asli error chhup jata hai.",
+                  "if (!passed) { return; }",
+                  "",
+                  "const s = pm.response.json();",
+                  "console.log(\"OpenAPI\", s.openapi, \"|\", Object.keys(s.paths).length, \"endpoints\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/openapi.json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "openapi.json"
+              ]
+            },
+            "description": "Poori API ka machine-readable spec (OpenAPI 3.1).\n\nBrowsable version: `{{baseUrl}}/api-docs`\n\nIsse aap client SDK bhi generate kar sakte ho."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://builder.modfirst.com",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sessionToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sheetId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assetId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assetS3Key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assetUploadUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "elementId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "artifactUploadUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "artifactS3Key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "artifactName",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "generatedHandoffToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "storeApiKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "handoffSecret",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

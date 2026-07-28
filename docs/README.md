@@ -6,6 +6,7 @@ Read in this order.
 
 | Guide | For | Covers |
 |---|---|---|
+| **[Postman collection](../postman/)** | **Anyone testing the API** | 38 requests in workflow order, auto-chaining variables, a description on every request explaining when to use it. Start here. |
 | **[Frontend Integration Guide (.docx)](./Gang-Sheet-Builder-Frontend-Integration-Guide.docx)** | **modfirst.com frontend developer** | The same content as the Markdown guide below, formatted for handing to a developer or client. 17 pages. |
 | [FRONTEND-INTEGRATION.md](./FRONTEND-INTEGRATION.md) | **modfirst.com frontend developer** | Mounting the builder, the loader API, the cart payload, framework snippets, UX notes, checklist |
 | [EC2-DEPLOYMENT.md](./EC2-DEPLOYMENT.md) | **Whoever deploys the builder** | Full server build: instance sizing, security groups, Node/PM2/nginx, TLS, RDS, IAM role, operations |
