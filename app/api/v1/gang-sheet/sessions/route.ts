@@ -1,0 +1,77 @@
+import { corsHeaders, preflight } from "@/lib/server/api/cors";
+import { handle, ok } from "@/lib/server/api/errors";
+import { presentSession, revisionHeader } from "@/lib/server/api/present";
+import { rateLimit } from "@/lib/server/api/rateLimit";
+import {
+  createSession,
+  emptyState,
+  pruneExpired,
+  type SessionState,
+} from "@/lib/server/api/sessionStore";
+import * as v from "@/lib/server/api/validate";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// POST /api/v1/gang-sheet/sessions
+//
+// Opens a gang-sheet session. This is the first call the website makes when a
+// shopper clicks "Build": it mints a session, returns a bearer token, and hands
+// back the URL to load in the iframe.
+//
+// Body (all optional):
+//   handoffToken  signed token from modfirst.com identifying the customer
+//   name          initial sheet name
+//   quantity      copies of the finished gang sheet (default 1)
+//   state         { sheets, assets } to resume from — omit for a blank sheet
+//
+// Not idempotent by design: each call opens a distinct build. Callers that want
+// to resume should store the returned id + token and GET the session instead.
+
+export const OPTIONS = preflight;
+
+export const POST = handle(async (req: Request) => {
+  rateLimit(req, "createSession");
+
+  const body = await v.jsonBody(req);
+
+  let state: SessionState | undefined;
+  if (body.state !== undefined) {
+    const s = v.asObject(body.state, "state");
+    state = {
+      sheets: v.sheets(s.sheets, "state.sheets"),
+      assets: v.sessionAssets(s.assets, "state.assets"),
+    };
+  }
+
+  const { session, token, claims } = await createSession({
+    handoffToken: v.optStr(body.handoffToken, "handoffToken", 4096),
+    origin: req.headers.get("origin") ?? undefined,
+    name: v.optStr(body.name, "name", v.LIMITS.maxNameLength),
+    quantity:
+      body.quantity === undefined
+        ? 1
+        : v.int(body.quantity, "quantity", 1, v.LIMITS.maxQuantity),
+    state: state ?? emptyState(),
+  });
+
+  // Opportunistic housekeeping; never blocks the response.
+  void pruneExpired();
+
+  const origin = new URL(req.url).origin;
+  const builderUrl = `${origin}/builder?session=${session.id}&token=${encodeURIComponent(token)}`;
+
+  return ok(
+    {
+      session: await presentSession(session),
+      // The bearer token is shown exactly once — store it client-side.
+      token,
+      builderUrl,
+      // Echoed so the storefront can correlate its own records.
+      reference: claims?.reference ?? null,
+      expiresAt: new Date(session.expiresAt).toISOString(),
+    },
+    201,
+    { ...corsHeaders(req), ...revisionHeader(session) }
+  );
+});

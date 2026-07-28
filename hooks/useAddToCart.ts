@@ -1,0 +1,268 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import {
+  GangSheetApiError,
+  type CartItemDto,
+  type GangSheetClient,
+} from "@/lib/api/gangSheetClient";
+import { postToParent } from "@/lib/embed";
+import { exportPdf } from "@/lib/export/pdf";
+import { exportPng } from "@/lib/export/png";
+import { ExportError, type ExportContext } from "@/lib/export/types";
+import { uid } from "@/lib/id";
+import { generateOrderId } from "@/lib/orderId";
+import { useBuilder } from "@/lib/store";
+import type { ExportJob } from "@/lib/types";
+
+// "Add to Cart" — the API-mode replacement for the Export button.
+//
+// The rendering half of this is deliberately identical to hooks/useExport.ts:
+// the same exportPng()/exportPdf() calls, the same ExportContext built from the
+// same sheets, the same progress stages feeding the same ExportQueue UI. The
+// only difference is where the finished blob goes — S3 and the cart, instead of
+// the user's downloads folder.
+
+/** Filesystem-safe slug. Same rule useExport applies to the sheet name. */
+function slug(name: string): string {
+  return (
+    name
+      .trim()
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase() || "gangsheet"
+  );
+}
+
+export interface AddToCartSettings {
+  /** Line-item name. Required, exactly as the export name is today. */
+  name: string;
+  quantity: number;
+  dpi: number;
+  /** Also attach a multi-page PDF proof alongside the production PNGs. */
+  includePdf: boolean;
+  /** Bake the preview background into the file. Off = transparent. */
+  includeBackground: boolean;
+  /** The rights acknowledgement. Must be true. */
+  agreedToTerms: boolean;
+}
+
+export type AddToCartStage =
+  | "idle"
+  | "saving"
+  | "validating"
+  | "rendering"
+  | "uploading"
+  | "finalizing"
+  | "done"
+  | "error";
+
+export interface AddToCartState {
+  stage: AddToCartStage;
+  progress: number;
+  error: string | null;
+  cartItem: CartItemDto | null;
+}
+
+export function useAddToCart(
+  client: GangSheetClient | null,
+  flush: () => Promise<void>
+) {
+  const [state, setState] = useState<AddToCartState>({
+    stage: "idle",
+    progress: 0,
+    error: null,
+    cartItem: null,
+  });
+
+  const run = useCallback(
+    async (settings: AddToCartSettings): Promise<CartItemDto | null> => {
+      if (!client) {
+        setState({
+          stage: "error",
+          progress: 0,
+          error: "This builder is not connected to a store session.",
+          cartItem: null,
+        });
+        return null;
+      }
+
+      const store = useBuilder.getState();
+      const { sheets, assets } = store;
+      const orderId = generateOrderId();
+      const base = `${slug(settings.name)}-${settings.dpi}dpi`;
+
+      // Reuse the existing export-progress UI so the shopper sees the same
+      // familiar bar the Export flow has always shown.
+      const job: ExportJob = {
+        id: uid(),
+        format: settings.includePdf ? "pdf" : "png",
+        dpi: settings.dpi,
+        fileName: settings.name,
+        stage: "queued",
+        progress: 0,
+      };
+      store.upsertExportJob(job);
+      const report = (
+        stage: ExportJob["stage"],
+        progress: number,
+        uiStage: AddToCartStage
+      ) => {
+        store.upsertExportJob({ ...job, stage, progress: Math.round(progress) });
+        setState((s) => ({ ...s, stage: uiStage, progress: Math.round(progress) }));
+      };
+
+      try {
+        // ---- 1. make sure the server has the final state -------------------
+        setState({ stage: "saving", progress: 0, error: null, cartItem: null });
+        report("preparing", 2, "saving");
+        await flush();
+
+        // ---- 2. server-side pre-flight -------------------------------------
+        report("preparing", 6, "validating");
+        const validation = await client.validate();
+        if (!validation.exportable) {
+          const blocking = validation.issues
+            .filter((i) => i.severity === "error")
+            .map((i) => i.message)
+            .join(" ");
+          throw new ExportError(
+            blocking || "This gang sheet cannot be added to the cart yet."
+          );
+        }
+
+        // ---- 3. render, using the builder's own export engine ---------------
+        // Identical contexts to useExport.runExport() — same elements, same
+        // assets, same per-sheet config.
+        const contexts: ExportContext[] = sheets.map((sh) => ({
+          elements: sh.elements,
+          assets,
+          sheet: sh.config,
+          sheetName: sh.name,
+        }));
+
+        const rendered: { name: string; format: "png" | "pdf"; blob: Blob }[] = [];
+
+        // Rendering is the slow part, so it owns the bulk of the progress bar.
+        const RENDER_FROM = 8;
+        const RENDER_TO = 70;
+        const span = RENDER_TO - RENDER_FROM;
+        const units = contexts.length + (settings.includePdf ? 1 : 0);
+
+        for (let i = 0; i < contexts.length; i++) {
+          const blob = await exportPng(
+            contexts[i],
+            settings.dpi,
+            settings.includeBackground,
+            (_stage, p) =>
+              report(
+                "rendering",
+                RENDER_FROM + ((i + p / 100) / units) * span,
+                "rendering"
+              )
+          );
+          rendered.push({
+            name:
+              contexts.length > 1
+                ? `${base}-sheet-${i + 1}.png`
+                : `${base}.png`,
+            format: "png",
+            blob,
+          });
+        }
+
+        if (settings.includePdf) {
+          const blob = await exportPdf(
+            contexts,
+            {
+              dpi: settings.dpi,
+              cropMarks: false,
+              includeBleed: false,
+              includeBackground: settings.includeBackground,
+            },
+            (_stage, p) =>
+              report(
+                "rendering",
+                RENDER_FROM + ((contexts.length + p / 100) / units) * span,
+                "rendering"
+              )
+          );
+          rendered.push({ name: `${base}.pdf`, format: "pdf", blob });
+        }
+
+        // ---- 4. upload the production files ---------------------------------
+        report("encoding", 72, "uploading");
+        const { uploads } = await client.presignArtifacts(
+          orderId,
+          rendered.map((r) => ({ name: r.name, format: r.format }))
+        );
+
+        const artifacts: {
+          name: string;
+          s3Key: string;
+          format: "png" | "pdf";
+          sizeBytes: number;
+        }[] = [];
+
+        for (let i = 0; i < uploads.length; i++) {
+          const upload = uploads[i];
+          const file = rendered.find((r) => r.name === upload.name);
+          if (!file) continue;
+          await client.uploadArtifact(upload, file.blob);
+          artifacts.push({
+            name: upload.name,
+            s3Key: upload.s3Key,
+            format: upload.format,
+            sizeBytes: file.blob.size,
+          });
+          report("encoding", 72 + ((i + 1) / uploads.length) * 20, "uploading");
+        }
+
+        // ---- 5. create the cart item ---------------------------------------
+        report("encoding", 94, "finalizing");
+        const { cartItem } = await client.finalize({
+          orderId,
+          name: settings.name.trim(),
+          quantity: settings.quantity,
+          agreedToTerms: settings.agreedToTerms,
+          artifacts,
+        });
+
+        report("done", 100, "done");
+        setState({ stage: "done", progress: 100, error: null, cartItem });
+        setTimeout(() => store.removeExportJob(job.id), 3000);
+
+        // ---- 6. hand the line item to the storefront ------------------------
+        postToParent({
+          type: "gangsheet:add-to-cart",
+          version: 1,
+          sessionId: client.sessionId,
+          cartItem,
+        });
+
+        return cartItem;
+      } catch (err) {
+        const message =
+          err instanceof ExportError
+            ? `${err.message}${err.suggestion ? ` ${err.suggestion}` : ""}`
+            : err instanceof GangSheetApiError
+              ? err.message
+              : "Adding to cart failed unexpectedly.";
+
+        store.upsertExportJob({ ...job, stage: "error", progress: 0, error: message });
+        setTimeout(() => store.removeExportJob(job.id), 8000);
+        setState({ stage: "error", progress: 0, error: message, cartItem: null });
+        postToParent({ type: "gangsheet:error", message });
+        return null;
+      }
+    },
+    [client, flush]
+  );
+
+  const reset = useCallback(
+    () => setState({ stage: "idle", progress: 0, error: null, cartItem: null }),
+    []
+  );
+
+  return { ...state, run, reset, busy: !["idle", "done", "error"].includes(state.stage) };
+}
