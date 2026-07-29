@@ -15,6 +15,23 @@
   header p { margin: 4px 0 0; font-size: 13px; opacity: .75; }
   main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
 
+  #picker {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: #fff; border: 1px solid #e2e5e9; border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 16px;
+  }
+  #picker label { font-size: 13px; font-weight: 600; color: #47505c; }
+  #picker select {
+    flex: 0 1 340px; padding: 8px 10px; font-size: 14px;
+    border: 1px solid #cfd4da; border-radius: 6px; background: #fff;
+  }
+  #picker button {
+    padding: 8px 16px; font-size: 14px; font-weight: 600; color: #fff;
+    background: #1f3b5c; border: 0; border-radius: 6px; cursor: pointer;
+  }
+  #picker button:disabled { opacity: .45; cursor: default; }
+  #picker-info { font-size: 12.5px; color: #6b7480; }
+
   .steps {
     display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;
   }
@@ -75,6 +92,13 @@
 </header>
 
 <main>
+  <div id="picker">
+    <label for="product">Product</label>
+    <select id="product"><option>Loading…</option></select>
+    <button id="open" type="button" disabled>Open builder</button>
+    <span id="picker-info"></span>
+  </div>
+
   <div class="steps">
     <div class="step wait" id="s1"><div class="n">Step 1</div><div class="s">Session khul rahi hai…</div></div>
     <div class="step wait" id="s2"><div class="n">Step 2</div><div class="s">Builder load</div></div>
@@ -142,7 +166,13 @@
     return fetch(BUILDER + "/api/v1/gang-sheet/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Test sheet", quantity: 1 })
+      // productId accepts the product's slug. Omit it and the session opens on
+      // the default product.
+      body: JSON.stringify({
+        productId: selectedSlug || undefined,
+        name: "Test sheet",
+        quantity: 1
+      })
     })
       .then(function (r) {
         if (!r.ok) {
@@ -210,8 +240,73 @@
     document.getElementById("cart").scrollIntoView({ behavior: "smooth" });
   }
 
+  // ── Product picker ──────────────────────────────────────────────────────
+  //
+  // The catalogue is public (no auth), so the page can read it directly. In a
+  // real storefront you would render your own product page instead and pass the
+  // chosen slug through your own /api/gang-sheet/start endpoint.
+  var selectedSlug = "";
+  var instance = null;
+  var selectEl = document.getElementById("product");
+  var openBtn = document.getElementById("open");
+  var infoEl = document.getElementById("picker-info");
+
+  function describe(p) {
+    var heights = p.sizes.map(function (s) { return s.heightIn; });
+    return p.widthIn + '" wide · ' + p.sizes.length + " sizes (" +
+      heights.slice(0, 4).join(", ") + (heights.length > 4 ? ", …" : "") + '")';
+  }
+
+  fetch(BUILDER + "/api/v1/gang-sheet/products")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var products = d.products || [];
+      if (products.length === 0) {
+        selectEl.innerHTML = '<option>No products configured</option>';
+        log("Koi product nahi mila. /admin → Products & Pricing mein banao.", "w");
+        return;
+      }
+      selectEl.innerHTML = products.map(function (p) {
+        return '<option value="' + p.slug + '">' + p.name + " — " + p.widthIn + '"</option>';
+      }).join("");
+
+      var byslug = {};
+      products.forEach(function (p) { byslug[p.slug] = p; });
+
+      function sync() {
+        selectedSlug = selectEl.value;
+        infoEl.textContent = describe(byslug[selectedSlug]);
+      }
+      selectEl.addEventListener("change", sync);
+      sync();
+
+      openBtn.disabled = false;
+      log("Products loaded: " + products.length + ". Ek chuno aur 'Open builder' dabao.", "i");
+    })
+    .catch(function (e) {
+      selectEl.innerHTML = '<option>Failed to load</option>';
+      log("Products load nahi hue: " + e.message, "e");
+    });
+
+  openBtn.addEventListener("click", function () {
+    // Re-mounting for a different product needs a fresh session, so tear the
+    // old iframe down first.
+    if (instance) { instance.destroy(); instance = null; }
+    document.getElementById("cart").style.display = "none";
+    ["s1", "s2", "s3", "s4"].forEach(function (id) {
+      document.getElementById(id).className = "step wait";
+    });
+    document.getElementById("s1").querySelector(".s").textContent = "Session khul rahi hai…";
+    document.getElementById("s2").querySelector(".s").textContent = "Builder load";
+    document.getElementById("s3").querySelector(".s").textContent = "Add to Cart";
+    document.getElementById("s4").querySelector(".s").textContent = "Cart item";
+    log("--- " + selectedSlug + " ---", "i");
+    mount();
+  });
+
   // ── Mount ───────────────────────────────────────────────────────────────
-  GangSheetBuilder.mount({
+  function mount() {
+    instance = GangSheetBuilder.mount({
     target: "#gang-sheet",
     height: "78vh",
 
@@ -239,7 +334,8 @@
         log("→ docs/AWS-SETUP.md section 3 dekho.", "w");
       }
     }
-  });
+    });
+  }
 })();
 </script>
 

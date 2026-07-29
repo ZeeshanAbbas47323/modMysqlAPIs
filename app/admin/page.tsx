@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { currentUserEmail, login, onAuthChange, signOut } from "@/lib/auth-client";
+import ProductsPanel from "@/components/admin/ProductsPanel";
 
 interface AdminRecord {
   id: string;
@@ -150,7 +151,7 @@ function AdminLogin({ onSignedIn }: { onSignedIn: (email: string) => void }) {
 }
 
 function Dashboard({ email }: { email: string }) {
-  const [tab, setTab] = useState<"exports" | "users">("exports");
+  const [tab, setTab] = useState<"exports" | "users" | "products">("exports");
   const [stats, setStats] = useState<Stats | null>(null);
   const [records, setRecords] = useState<AdminRecord[]>([]);
   const [query, setQuery] = useState("");
@@ -227,9 +228,14 @@ function Dashboard({ email }: { email: string }) {
         <TabButton active={tab === "users"} onClick={() => setTab("users")}>
           Users
         </TabButton>
+        <TabButton active={tab === "products"} onClick={() => setTab("products")}>
+          Products &amp; Pricing
+        </TabButton>
       </div>
 
-      {tab === "exports" ? (
+      {tab === "products" ? (
+        <ProductsPanel />
+      ) : tab === "exports" ? (
         <>
           <section>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-400">

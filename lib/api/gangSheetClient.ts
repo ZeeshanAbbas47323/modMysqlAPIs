@@ -60,6 +60,21 @@ export interface ApiAsset {
   url: string | null;
 }
 
+/** A design from an earlier session, offered for re-use. */
+export interface GalleryItemDto {
+  id: string;
+  name: string;
+  mimeType: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  sizeBytes: number;
+  dpi?: number;
+  createdAt: number;
+  sourceSessionId: string;
+  alreadyImported: boolean;
+  url: string | null;
+}
+
 export interface ApiSession {
   id: string;
   status: "draft" | "finalized" | "abandoned" | "reopened";
@@ -333,6 +348,23 @@ export class GangSheetClient {
       }
     );
     return asset;
+  }
+
+  // ---- design library (past sessions) ------------------------------------
+
+  /** The shopper's designs from earlier sessions. Empty for a fresh guest. */
+  getGallery(): Promise<{ items: GalleryItemDto[]; total: number }> {
+    return this.request(`/sessions/${this.sessionId}/gallery`);
+  }
+
+  /** Copy a design from the library into this session. */
+  importFromGallery(
+    assetId: string
+  ): Promise<{ asset: ApiAsset; imported: boolean }> {
+    return this.request(`/sessions/${this.sessionId}/gallery`, {
+      method: "POST",
+      body: { assetId },
+    });
   }
 
   deleteAsset(assetId: string): Promise<{ ok: boolean }> {

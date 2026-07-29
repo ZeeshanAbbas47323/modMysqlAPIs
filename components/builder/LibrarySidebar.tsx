@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { useDesignLibrary } from "@/hooks/useDesignLibrary";
 import { useImageTools } from "@/hooks/useImageTools";
 import { ACCEPT_ATTR } from "@/lib/files";
 import { useBuilder } from "@/lib/store";
@@ -22,12 +23,20 @@ export default function LibrarySidebar() {
   const [dragOver, setDragOver] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
+  const [tab, setTab] = useState<"sheet" | "library">("sheet");
+  const library = useDesignLibrary();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return assets;
     return assets.filter((a) => a.name.toLowerCase().includes(q));
   }, [assets, search]);
+
+  const filteredLibrary = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return library.items;
+    return library.items.filter((i) => i.name.toLowerCase().includes(q));
+  }, [library.items, search]);
 
   const commitRename = () => {
     if (renamingId && renameText.trim()) {
@@ -117,16 +126,91 @@ export default function LibrarySidebar() {
         </div>
       )}
 
+      {/* Two libraries: this sheet's uploads, and the shopper's past designs.
+          The second tab only exists in API mode — standalone has no history. */}
+      {library.available && (
+        <div className="flex gap-1 border-b border-surface-3 px-3 pt-2">
+          <TabButton active={tab === "sheet"} onClick={() => setTab("sheet")}>
+            This sheet ({assets.length})
+          </TabButton>
+          <TabButton
+            active={tab === "library"}
+            onClick={() => {
+              setTab("library");
+              void library.refresh();
+            }}
+          >
+            My designs{library.items.length > 0 ? ` (${library.items.length})` : ""}
+          </TabButton>
+        </div>
+      )}
+
       <div className="p-3 pb-1">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search images…"
+          placeholder={tab === "library" ? "Search your designs…" : "Search images…"}
           className="w-full rounded border border-surface-3 bg-surface-2 px-2.5 py-1.5 text-xs text-gray-100 outline-none placeholder:text-gray-500 focus:border-accent"
         />
       </div>
 
+      {tab === "library" ? (
+        <div className="flex-1 overflow-y-auto p-3 pt-2">
+          {library.loading ? (
+            <p className="mt-6 text-center text-xs text-gray-500">Loading your designs…</p>
+          ) : library.error ? (
+            <p className="mt-6 text-center text-xs text-red-400">{library.error}</p>
+          ) : filteredLibrary.length === 0 ? (
+            <p className="mt-6 text-center text-xs leading-relaxed text-gray-500">
+              {library.items.length === 0
+                ? "Nothing here yet. Designs you upload are saved to your account and appear here on your next order."
+                : "No designs match your search."}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {filteredLibrary.map((item) => {
+                const busy = library.importing.has(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className="group overflow-hidden rounded border border-surface-3 bg-surface-2"
+                  >
+                    <div className="relative flex h-20 items-center justify-center bg-[#0d1117]">
+                      {item.url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.url}
+                          alt={item.name}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-gray-600">no preview</span>
+                      )}
+                    </div>
+                    <div className="p-1.5">
+                      <p className="truncate text-[10px] text-gray-300" title={item.name}>
+                        {item.name}
+                      </p>
+                      <p className="text-[9px] text-gray-600">
+                        {item.naturalWidth}×{item.naturalHeight}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={busy || item.alreadyImported}
+                        onClick={() => void library.importItem(item)}
+                        className="mt-1 w-full rounded bg-accent/15 px-1.5 py-1 text-[10px] font-medium text-accent transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-gray-500"
+                      >
+                        {item.alreadyImported ? "Added" : busy ? "Adding…" : "+ Add"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="flex-1 overflow-y-auto p-3 pt-2">
         {filtered.length === 0 ? (
           <p className="mt-6 text-center text-xs text-gray-500">
@@ -239,6 +323,31 @@ export default function LibrarySidebar() {
           </div>
         )}
       </div>
+      )}
     </aside>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-t px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+        active
+          ? "border-b-2 border-accent text-white"
+          : "border-b-2 border-transparent text-gray-500 hover:text-gray-300"
+      }`}
+    >
+      {children}
+    </button>
   );
 }

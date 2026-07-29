@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
@@ -71,6 +72,24 @@ export function presignPut(
     s3(),
     new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType }),
     { expiresIn: ttl }
+  );
+}
+
+/**
+ * Server-side copy — bytes never travel through the app.
+ *
+ * Used when a shopper re-uses a design from an earlier order: the object is
+ * duplicated into the new session's prefix rather than shared, so deleting one
+ * session can never break another.
+ */
+export async function copyObject(fromKey: string, toKey: string): Promise<void> {
+  await s3().send(
+    new CopyObjectCommand({
+      Bucket: bucket(),
+      // CopySource must include the bucket and be URL-encoded.
+      CopySource: encodeURIComponent(`${bucket()}/${fromKey}`),
+      Key: toKey,
+    })
   );
 }
 
