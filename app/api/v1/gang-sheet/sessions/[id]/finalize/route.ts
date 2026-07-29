@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { ApiError, handle, ok } from "@/lib/server/api/errors";
@@ -35,8 +36,15 @@ interface Artifact {
   sizeBytes: number;
 }
 
-/** Build the response body for a cart item row (fresh download URLs each time). */
-async function cartPayload(row: GangSheetCartItemRow) {
+const hashToken = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/**
+ * Build the response body for a cart item row (fresh download URLs each time).
+ *
+ * `editToken` is only passed on the response that MINTS it — the raw value is
+ * never stored, so a later read of the same order cannot produce it again.
+ */
+async function cartPayload(row: GangSheetCartItemRow, editToken?: string, origin?: string) {
   const artifacts = (row.artifacts as Artifact[]) ?? [];
   const issuedAt = new Date(row.createdAt).getTime();
 
@@ -78,6 +86,19 @@ async function cartPayload(row: GangSheetCartItemRow) {
       }))
     ),
     createdAt: new Date(row.createdAt).toISOString(),
+    /** How many times the shopper has revised this order. 1 = never edited. */
+    revision: row.revision,
+    /**
+     * Where to send the shopper to change this gang sheet.
+     *
+     * Present only on the finalize response that created the order — the token
+     * is stored hashed, so it cannot be re-issued later. Persist this URL with
+     * your cart line if you want an "Edit" button.
+     */
+    editUrl:
+      editToken && origin
+        ? `${origin}/edit/${encodeURIComponent(row.orderId)}?t=${encodeURIComponent(editToken)}`
+        : null,
     // HMAC over (orderId, sessionId, quantity, prices, currency, issuedAt) —
     // lets the storefront trust the price without a server round trip.
     // See docs/API-gang-sheet.md for the exact canonical string.
@@ -170,14 +191,26 @@ export const POST = handle<Ctx>(async (req, { params }) => {
     if (existing[0].sessionId !== session.id) {
       throw new ApiError("conflict", "That order id belongs to another session.");
     }
-    return ok(
-      { cartItem: await cartPayload(existing[0]), created: false },
-      200,
-      corsHeaders(req)
-    );
+
+    // Two very different reasons for the order to already exist:
+    //
+    //  - the session is `reopened` — the shopper followed editUrl, changed the
+    //    sheet, and is re-submitting. Rebuild the order in place.
+    //  - anything else — a double-click or a retried request. Return the
+    //    existing order untouched, which is what makes finalize idempotent.
+    if (session.status !== "reopened") {
+      return ok(
+        { cartItem: await cartPayload(existing[0]), created: false },
+        200,
+        corsHeaders(req)
+      );
+    }
+    // Falls through to the re-finalize path below.
+  } else {
+    assertMutable(session);
   }
 
-  assertMutable(session);
+  const isEdit = Boolean(existing[0]);
 
   // ---- Gate: rights acknowledgement ---------------------------------------
   if (v.bool(body.agreedToTerms, "agreedToTerms", false) !== true) {
@@ -282,6 +315,49 @@ export const POST = handle<Ctx>(async (req, { params }) => {
     warnings: validation.issues.filter((i) => i.severity === "warning"),
   };
 
+  // ---- Edit path: rewrite the existing order in place ---------------------
+  //
+  // The orderId, and therefore the storefront's cart line, is deliberately
+  // unchanged — only the contents and the price move. `revision` records how
+  // many times the shopper has revised it.
+  if (isEdit) {
+    await getDb()
+      .update(gangSheetCartItems)
+      .set({
+        name,
+        quantity,
+        unitPriceCents: pricing.unitPriceCents,
+        totalPriceCents: pricing.totalPriceCents,
+        priceBreakdown: pricing,
+        metrics,
+        artifacts,
+        snapshot: session.state,
+        revision: (existing[0]!.revision ?? 1) + 1,
+        // Back to pending: the storefront should re-read the price before the
+        // shopper checks out, since it may well have changed.
+        status: "pending",
+      })
+      .where(eq(gangSheetCartItems.orderId, orderId));
+
+    await markFinalized(session.id);
+
+    const updated = await getDb()
+      .select()
+      .from(gangSheetCartItems)
+      .where(eq(gangSheetCartItems.orderId, orderId))
+      .limit(1);
+
+    return ok(
+      { cartItem: await cartPayload(updated[0]), created: false, updated: true },
+      200,
+      corsHeaders(req)
+    );
+  }
+
+  // Minted here so it can be hashed into the row and returned once below.
+  const editToken = randomBytes(32).toString("base64url");
+  const origin = new URL(req.url).origin;
+
   const id = crypto.randomUUID();
   try {
     await getDb().insert(gangSheetCartItems).values({
@@ -301,6 +377,10 @@ export const POST = handle<Ctx>(async (req, { params }) => {
       artifacts,
       snapshot: session.state,
       status: "pending",
+      revision: 1,
+      // Stored hashed, like every other token. The raw value goes out once, in
+      // this response's editUrl, and can never be read back from the API.
+      editTokenHash: hashToken(editToken),
     });
   } catch (err) {
     // The unique index on order_id is the real idempotency guard: if two
@@ -330,7 +410,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
     .limit(1);
 
   return ok(
-    { cartItem: await cartPayload(rows[0]), created: true },
+    { cartItem: await cartPayload(rows[0], editToken, origin), created: true },
     201,
     corsHeaders(req)
   );

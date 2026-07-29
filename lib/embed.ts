@@ -45,6 +45,12 @@ export type StoreMessage =
 export interface EmbedContext {
   sessionId: string;
   token: string;
+  /**
+   * Order being edited, when the shopper arrived via editUrl. Re-finalizing
+   * must reuse this id so the storefront's existing cart line is updated
+   * rather than duplicated.
+   */
+  editingOrderId: string | null;
   /** Origin of the embedding page, from document.referrer or ?origin=. */
   parentOrigin: string | null;
   embedded: boolean;
@@ -63,12 +69,19 @@ export function readEmbedContext(): EmbedContext {
   if (context) return context;
 
   if (typeof window === "undefined") {
-    return { sessionId: "", token: "", parentOrigin: null, embedded: false };
+    return {
+      sessionId: "",
+      token: "",
+      editingOrderId: null,
+      parentOrigin: null,
+      embedded: false,
+    };
   }
 
   const params = new URLSearchParams(window.location.search);
   const sessionId = params.get("session") ?? "";
   const token = params.get("token") ?? "";
+  const editingOrderId = params.get("order");
 
   // In an iframe, document.referrer is the embedding page. `?origin=` is the
   // explicit override the loader snippet passes.
@@ -86,6 +99,7 @@ export function readEmbedContext(): EmbedContext {
   context = {
     sessionId,
     token,
+    editingOrderId,
     parentOrigin,
     embedded: Boolean(sessionId && token && inFrame),
   };

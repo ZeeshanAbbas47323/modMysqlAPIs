@@ -8,6 +8,7 @@ import { clearLocal } from "@/lib/persistence";
 import { useBuilder } from "@/lib/store";
 import { signOut } from "@/lib/auth-client";
 import type { Unit } from "@/lib/types";
+import { readEmbedContext } from "@/lib/embed";
 import { useGangSheetContext } from "./GangSheetSessionProvider";
 
 function ToolButton({
@@ -74,6 +75,9 @@ export default function Toolbar() {
     setAddToCartOpen,
     status: syncStatus,
   } = useGangSheetContext();
+  // Set when the shopper arrived via editUrl — the button updates their
+  // existing cart line rather than adding a second one.
+  const editingOrder = apiDriven ? readEmbedContext().editingOrderId : null;
   const resetProject = useBuilder((s) => s.resetProject);
   const { saveProject, loadProjectFile } = usePersistence();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -301,7 +305,7 @@ export default function Toolbar() {
           className="ml-1 flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>
-          Add to Cart
+          {editingOrder ? "Update order" : "Add to Cart"}
         </button>
       ) : (
         <button

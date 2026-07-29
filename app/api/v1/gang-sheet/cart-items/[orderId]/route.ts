@@ -47,6 +47,11 @@ export const GET = handle<Ctx>(async (req, { params }) => {
         orderId: row.orderId,
         sessionId: row.sessionId,
         status: row.status,
+        /**
+         * How many times the shopper has revised this order. 1 = never edited.
+         * Re-read the price whenever this changes: an edit can move it.
+         */
+        revision: row.revision,
         name: row.name,
         quantity: row.quantity,
         currency: row.currency,

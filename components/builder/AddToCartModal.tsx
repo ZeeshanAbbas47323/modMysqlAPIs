@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAddToCart } from "@/hooks/useAddToCart";
-import { listenToParent } from "@/lib/embed";
+import { listenToParent, readEmbedContext } from "@/lib/embed";
 import { runQualityChecks } from "@/lib/export/quality";
 import { calculatePrice, formatMoney } from "@/lib/presets";
 import { formatLengthFt, projectTotals } from "@/lib/sheetStats";
@@ -26,6 +26,10 @@ const DPI_CHOICES = [150, 300, 600];
 export default function AddToCartModal() {
   const { active, client, addToCartOpen, setAddToCartOpen, flush, status } =
     useGangSheetContext();
+
+  // Editing an existing order: same flow, different wording, and finalize
+  // updates the shopper's cart line instead of adding another.
+  const editingOrder = active ? readEmbedContext().editingOrderId : null;
 
   const sheets = useBuilder((s) => s.sheets);
   const assets = useBuilder((s) => s.assets);
@@ -160,7 +164,9 @@ export default function AddToCartModal() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
-          <h2 className="text-base font-semibold text-white">Add to cart</h2>
+          <h2 className="text-base font-semibold text-white">
+            {editingOrder ? "Update your order" : "Add to cart"}
+          </h2>
           <button
             type="button"
             onClick={close}
@@ -181,7 +187,7 @@ export default function AddToCartModal() {
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-emerald-200">
-                  “{cartItem.name}” was added to your cart.
+                  “{cartItem.name}” {editingOrder ? "was updated" : "was added to your cart"}.
                 </p>
                 <p className="mt-1 text-xs text-emerald-100/70">
                   Order {cartItem.orderId} · {cartItem.quantity} ×{" "}
@@ -451,7 +457,11 @@ export default function AddToCartModal() {
                 className="flex items-center gap-1.5 rounded bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>
-                {busy ? "Adding…" : `Add to cart · ${formatMoney(price.total)}`}
+                {busy
+                  ? editingOrder
+                    ? "Updating…"
+                    : "Adding…"
+                  : `${editingOrder ? "Update order" : "Add to cart"} · ${formatMoney(price.total)}`}
               </button>
             </div>
           </>

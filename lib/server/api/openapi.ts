@@ -795,6 +795,101 @@ export function openApiDocument(origin: string) {
           },
         },
       },
+      "/api/v1/gang-sheet/sessions/{id}/gallery": {
+        parameters: [sessionIdParam],
+        get: {
+          tags: ["Assets"],
+          summary: "The shopper's designs from earlier sessions",
+          description:
+            "Artwork this customer uploaded to previous orders, offered for " +
+            "re-use. Identity comes from the handoff token's customerId, or a " +
+            "signed-in builder account. A guest with neither gets an empty " +
+            "list — not an error.",
+          responses: {
+            "200": { description: "Design library with presigned thumbnails." },
+            ...commonErrors,
+          },
+        },
+        post: {
+          tags: ["Assets"],
+          summary: "Copy a design from the library into this session",
+          description:
+            "The S3 object is COPIED into this session's own prefix rather " +
+            "than referenced, so expiry or deletion of the older session can " +
+            "never leave this build pointing at missing bytes. Idempotent.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["assetId"],
+                  properties: { assetId: { type: "string" } },
+                },
+              },
+            },
+          },
+          responses: {
+            ...commonErrors,
+            "201": { description: "Imported." },
+            "200": { description: "Already in this session." },
+            // Overrides the generic 404: here it also covers a design that
+            // belongs to a different customer.
+            "404": errorResponse("Not in the caller's own library."),
+          },
+        },
+      },
+      "/api/v1/gang-sheet/cart-items/{orderId}/edit": {
+        parameters: [
+          { name: "orderId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        post: {
+          tags: ["Cart"],
+          summary: "Re-open a placed order for editing",
+          description:
+            "Exchanges the edit token from `cartItem.editUrl` for a fresh " +
+            "session token and returns a builder URL. Re-finalizing with the " +
+            "same orderId then UPDATES that cart line instead of adding a " +
+            "second one.\n\n" +
+            "The old session token is invalidated. An unknown order and a bad " +
+            "token both return 404, so order ids stay unprobeable.",
+          security: [],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["editToken"],
+                  properties: { editToken: { type: "string" } },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Re-opened.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      sessionId: { type: "string" },
+                      token: { type: "string" },
+                      builderUrl: { type: "string" },
+                      orderId: { type: "string" },
+                      revision: { type: "integer" },
+                      editing: { type: "boolean" },
+                    },
+                  },
+                },
+              },
+            },
+            "404": errorResponse("Unknown order, or wrong edit token."),
+            "410": errorResponse("The design is no longer available to edit."),
+          },
+        },
+      },
       "/api/v1/admin/products": {
         get: {
           tags: ["Admin"],

@@ -1,6 +1,7 @@
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
 import {
+  FALLBACK_PRODUCT,
   listActiveProducts,
   priceBuild,
   type Product,
@@ -70,6 +71,11 @@ export const GET = handle(async (req: Request) => {
   const products = await listActiveProducts();
   const presented = products.map(present);
 
+  // The product the legacy single-product keys describe. Falls back to the
+  // first one only if the original DTF product has been removed.
+  const legacy =
+    presented.find((p) => p.slug === FALLBACK_PRODUCT.slug) ?? presented[0];
+
   return ok(
     {
       products: presented,
@@ -81,22 +87,27 @@ export const GET = handle(async (req: Request) => {
       // The original response was a single `product` + `sizes` for the one
       // hardcoded DTF sheet. Anything already reading those keys keeps working;
       // new callers should read `products[]`.
-      product: presented[0]
+      //
+      // These MUST describe the original DTF product specifically, not just
+      // whichever product happens to sort first — an existing integration
+      // reading `product.widthIn` expects 22.5, and a newly added 43" product
+      // taking the top slot would silently change its answer.
+      product: legacy
         ? {
-            id: presented[0].slug,
-            name: presented[0].name,
-            description: presented[0].description,
-            currency: presented[0].currency,
-            widthIn: presented[0].widthIn,
-            minHeightIn: presented[0].minHeightIn,
-            maxHeightIn: presented[0].maxHeightIn,
+            id: legacy.slug,
+            name: legacy.name,
+            description: legacy.description,
+            currency: legacy.currency,
+            widthIn: legacy.widthIn,
+            minHeightIn: legacy.minHeightIn,
+            maxHeightIn: legacy.maxHeightIn,
             heightStepIn: 12,
           }
         : null,
-      sizes: presented[0]?.sizes ?? [],
+      sizes: legacy?.sizes ?? [],
       dpiOptions: [150, 300],
-      quantityTiers: presented[0]?.quantityTiers ?? [],
-      printGuides: presented[0]?.printGuides ?? { bleedIn: 0.125, safeZoneIn: 0.25 },
+      quantityTiers: legacy?.quantityTiers ?? [],
+      printGuides: legacy?.printGuides ?? { bleedIn: 0.125, safeZoneIn: 0.25 },
     },
     200,
     corsHeaders(req)

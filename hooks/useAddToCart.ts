@@ -6,7 +6,7 @@ import {
   type CartItemDto,
   type GangSheetClient,
 } from "@/lib/api/gangSheetClient";
-import { postToParent } from "@/lib/embed";
+import { postToParent, readEmbedContext } from "@/lib/embed";
 import { exportPdf } from "@/lib/export/pdf";
 import { exportPng } from "@/lib/export/png";
 import { ExportError, type ExportContext } from "@/lib/export/types";
@@ -89,7 +89,9 @@ export function useAddToCart(
 
       const store = useBuilder.getState();
       const { sheets, assets } = store;
-      const orderId = generateOrderId();
+      // Editing an existing order reuses its id, so finalize UPDATES the cart
+      // line the shopper already has instead of creating a second one.
+      const orderId = readEmbedContext().editingOrderId ?? generateOrderId();
       const base = `${slug(settings.name)}-${settings.dpi}dpi`;
 
       // Reuse the existing export-progress UI so the shopper sees the same
