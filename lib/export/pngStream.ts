@@ -1,5 +1,4 @@
 import pako from "pako";
-import { SHEET_WIDTH_IN } from "../presets";
 import { physChunk } from "./pngDpi";
 import { elementAABB } from "../units";
 import {
@@ -108,8 +107,8 @@ export async function exportLargePng(
   onProgress?: ProgressCallback
 ): Promise<Blob> {
   const { elements, assets, sheet } = ctx2;
-  // width is always the fixed 22.5" roll width
-  const { width, height } = outputPixelSize(SHEET_WIDTH_IN, sheet.heightIn, dpi);
+  // Use the sheet's own width — products print on different rolls.
+  const { width, height } = outputPixelSize(sheet.widthIn, sheet.heightIn, dpi);
   validatePngOutput(width, height);
 
   onProgress?.("preparing", 0);

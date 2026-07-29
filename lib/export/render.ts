@@ -1,4 +1,3 @@
-import { SHEET_WIDTH_IN } from "../presets";
 import { fontStack } from "../text";
 import type { CanvasElement, LibraryAsset, TextElement } from "../types";
 import { ExportError, type ExportContext, type ProgressCallback } from "./types";
@@ -126,8 +125,10 @@ export async function renderSheetToCanvas(
   onProgress?: ProgressCallback
 ): Promise<HTMLCanvasElement> {
   const { elements, assets, sheet } = ctx2;
-  // Export width is always the fixed roll width (22.5"), never the live config.
-  const { width, height } = outputPixelSize(SHEET_WIDTH_IN, sheet.heightIn, dpi);
+  // Export at the sheet's OWN width. This used to be pinned to the 22.5" DTF
+  // roll, which silently produced a 22.5"-wide file (and wrong print metadata)
+  // for any product on a different roll — e.g. the 43" sublimation product.
+  const { width, height } = outputPixelSize(sheet.widthIn, sheet.heightIn, dpi);
   validateOutputSize(width, height);
 
   onProgress?.("preparing", 0);

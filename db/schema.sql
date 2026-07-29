@@ -94,11 +94,14 @@ CREATE TABLE IF NOT EXISTS gang_sheet_sessions (
   token_hash           CHAR(64)     NOT NULL,
   -- Owning builder account, when the visitor is signed in. NULL = anonymous.
   user_id              CHAR(36)     NULL,
+  -- Which product this build is for (NULL on pre-product sessions).
+  product_id           CHAR(36)     NULL,
   -- Identity handed over by modfirst.com via the signed handoff token.
   external_customer_id VARCHAR(191) NULL,
   external_cart_id     VARCHAR(191) NULL,
   origin               VARCHAR(255) NULL,
-  status               ENUM('draft','finalized','abandoned') NOT NULL DEFAULT 'draft',
+  -- 'reopened' = finalized once, now being edited again.
+  status               ENUM('draft','finalized','abandoned','reopened') NOT NULL DEFAULT 'draft',
   -- Optimistic-concurrency counter; every accepted mutation bumps it by one.
   revision             INT          NOT NULL DEFAULT 0,
   state                JSON         NOT NULL,
@@ -119,6 +122,8 @@ CREATE TABLE IF NOT EXISTS gang_sheet_sessions (
 CREATE TABLE IF NOT EXISTS gang_sheet_cart_items (
   id                   CHAR(36)     NOT NULL PRIMARY KEY,
   session_id           CHAR(36)     NOT NULL,
+  -- Product the order was priced against (NULL on pre-product orders).
+  product_id           CHAR(36)     NULL,
   order_id             VARCHAR(64)  NOT NULL,
   user_id              CHAR(36)     NULL,
   external_customer_id VARCHAR(191) NULL,
@@ -137,6 +142,9 @@ CREATE TABLE IF NOT EXISTS gang_sheet_cart_items (
   -- Full builder state at finalize time, for reprint/support.
   snapshot             JSON         NOT NULL,
   status               ENUM('pending','added','failed') NOT NULL DEFAULT 'pending',
+  -- Bumped on every edit + re-finalize of the same order.
+  revision             INT          NOT NULL DEFAULT 1,
+  edit_token_hash      CHAR(64)     NULL,
   created_at           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT gang_sheet_cart_items_session_fk FOREIGN KEY (session_id) REFERENCES gang_sheet_sessions (id) ON DELETE CASCADE,
@@ -145,6 +153,87 @@ CREATE TABLE IF NOT EXISTS gang_sheet_cart_items (
   KEY gang_sheet_cart_items_session_idx (session_id),
   KEY gang_sheet_cart_items_customer_idx (external_customer_id, created_at DESC)
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------------
+-- Product catalogue (admin-managed pricing)
+-- ---------------------------------------------------------------------------
+-- One row per sellable gang-sheet product. Width is fixed per product (the roll
+-- it prints on); height is chosen from gang_sheet_product_sizes.
+CREATE TABLE IF NOT EXISTS gang_sheet_products (
+  id                CHAR(36)      NOT NULL PRIMARY KEY,
+  slug              VARCHAR(120)  NOT NULL,
+  name              VARCHAR(200)  NOT NULL,
+  description       TEXT          NULL,
+  width_in          DECIMAL(7,3)  NOT NULL,
+  dpi               INT           NOT NULL DEFAULT 300,
+  -- Formula inputs. A size may override the result with its own price.
+  price_per_sq_in   DECIMAL(10,6) NOT NULL DEFAULT 0.014000,
+  min_price_cents   INT           NOT NULL DEFAULT 500,
+  currency          CHAR(3)       NOT NULL DEFAULT 'USD',
+  bleed_in          DECIMAL(6,3)  NOT NULL DEFAULT 0.125,
+  safe_zone_in      DECIMAL(6,3)  NOT NULL DEFAULT 0.250,
+  active            BOOLEAN       NOT NULL DEFAULT TRUE,
+  sort_order        INT           NOT NULL DEFAULT 0,
+  created_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY gang_sheet_products_slug_uk (slug),
+  KEY gang_sheet_products_active_idx (active, sort_order)
+) ENGINE=InnoDB;
+
+-- Allowed heights. `price_cents` NULL = use the product formula; a value = the
+-- admin's manual override for that exact size.
+CREATE TABLE IF NOT EXISTS gang_sheet_product_sizes (
+  id           CHAR(36)     NOT NULL PRIMARY KEY,
+  product_id   CHAR(36)     NOT NULL,
+  height_in    DECIMAL(7,3) NOT NULL,
+  label        VARCHAR(120) NULL,
+  price_cents  INT          NULL,
+  active       BOOLEAN      NOT NULL DEFAULT TRUE,
+  sort_order   INT          NOT NULL DEFAULT 0,
+  created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT gang_sheet_product_sizes_product_fk
+    FOREIGN KEY (product_id) REFERENCES gang_sheet_products (id) ON DELETE CASCADE,
+  UNIQUE KEY gang_sheet_product_sizes_uk (product_id, height_in),
+  KEY gang_sheet_product_sizes_order_idx (product_id, sort_order)
+) ENGINE=InnoDB;
+
+-- Quantity discount ladder, per product.
+CREATE TABLE IF NOT EXISTS gang_sheet_product_tiers (
+  id          CHAR(36)     NOT NULL PRIMARY KEY,
+  product_id  CHAR(36)     NOT NULL,
+  min_qty     INT          NOT NULL,
+  discount    DECIMAL(5,4) NOT NULL,     -- 0.15 = 15% off
+  created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT gang_sheet_product_tiers_product_fk
+    FOREIGN KEY (product_id) REFERENCES gang_sheet_products (id) ON DELETE CASCADE,
+  UNIQUE KEY gang_sheet_product_tiers_uk (product_id, min_qty)
+) ENGINE=InnoDB;
+
+-- Uploads indexed by the STOREFRONT's customer id, so a returning shopper sees
+-- their past designs even though they are a guest on the builder itself.
+CREATE TABLE IF NOT EXISTS gang_sheet_customer_assets (
+  id                   CHAR(36)      NOT NULL PRIMARY KEY,
+  external_customer_id VARCHAR(191)  NOT NULL,
+  session_id           CHAR(36)      NULL,
+  asset_id             VARCHAR(64)   NOT NULL,
+  name                 VARCHAR(255)  NOT NULL,
+  s3_key               VARCHAR(500)  NOT NULL,
+  mime_type            VARCHAR(100)  NOT NULL,
+  natural_width        INT           NOT NULL DEFAULT 0,
+  natural_height       INT           NOT NULL DEFAULT 0,
+  size_bytes           BIGINT        NOT NULL DEFAULT 0,
+  dpi                  INT           NULL,
+  created_at           TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY gang_sheet_customer_assets_uk (external_customer_id, s3_key),
+  KEY gang_sheet_customer_assets_customer_idx (external_customer_id, created_at DESC)
+) ENGINE=InnoDB;
+
+-- Seed data for both tables lives in db/migrations/002_products_and_editing.sql
+-- so a fresh install and an upgrade end up with identical rows. Run it after
+-- this file:
+--   mysql -u root -p gangsheet < db/migrations/002_products_and_editing.sql
 
 -- ---------------------------------------------------------------------------
 -- Bootstrap admin: promote a user to admin manually (after they sign up) with:

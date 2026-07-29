@@ -7,7 +7,7 @@ import {
   type PDFImage,
   type PDFPage,
 } from "pdf-lib";
-import { BLEED_IN, SHEET_WIDTH_IN } from "../presets";
+import { BLEED_IN } from "../presets";
 import type { LibraryAsset } from "../types";
 import { rasterizeAsset, rasterizeTextElement } from "./render";
 import {
@@ -103,8 +103,8 @@ async function addSheetPage(
   const bleed = options.includeBleed ? BLEED_IN : 0;
   const markSpace = options.cropMarks ? MARK_GAP_IN + MARK_LEN_IN + 0.0625 : 0;
   const offsetIn = bleed + markSpace; // trim-box offset from page edge
-  // export width is always the fixed 22.5" roll width
-  const sheetWidthIn = SHEET_WIDTH_IN;
+  // Use the sheet's own width — products print on different rolls.
+  const sheetWidthIn = sheet.widthIn;
   const pageW = (sheetWidthIn + offsetIn * 2) * PT_PER_IN;
   const pageH = (sheet.heightIn + offsetIn * 2) * PT_PER_IN;
   const page = doc.addPage([pageW, pageH]);

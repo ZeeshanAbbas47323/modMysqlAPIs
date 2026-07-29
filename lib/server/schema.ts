@@ -7,6 +7,7 @@ import {
   json,
   mysqlEnum,
   mysqlTable,
+  text,
   timestamp,
   varchar,
 } from "drizzle-orm/mysql-core";
@@ -101,10 +102,14 @@ export const gangSheetSessions = mysqlTable("gang_sheet_sessions", {
   // SHA-256 of the bearer token handed to the client. Raw token is never stored.
   tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
   userId: char("user_id", { length: 36 }),
+  /** Which product this build is for. NULL on sessions that predate products. */
+  productId: char("product_id", { length: 36 }),
   externalCustomerId: varchar("external_customer_id", { length: 191 }),
   externalCartId: varchar("external_cart_id", { length: 191 }),
   origin: varchar("origin", { length: 255 }),
-  status: mysqlEnum("status", ["draft", "finalized", "abandoned"])
+  // `reopened` = finalized once, now being edited again. Kept distinct from
+  // `draft` so finalize knows to UPDATE the cart item, not create a new one.
+  status: mysqlEnum("status", ["draft", "finalized", "abandoned", "reopened"])
     .notNull()
     .default("draft"),
   // Optimistic concurrency: every accepted mutation increments this.
@@ -121,6 +126,8 @@ export const gangSheetSessions = mysqlTable("gang_sheet_sessions", {
 export const gangSheetCartItems = mysqlTable("gang_sheet_cart_items", {
   id: id(),
   sessionId: char("session_id", { length: 36 }).notNull(),
+  /** Product the order was priced against. NULL on pre-product orders. */
+  productId: char("product_id", { length: 36 }),
   orderId: varchar("order_id", { length: 64 }).notNull().unique(),
   userId: char("user_id", { length: 36 }),
   externalCustomerId: varchar("external_customer_id", { length: 191 }),
@@ -138,6 +145,97 @@ export const gangSheetCartItems = mysqlTable("gang_sheet_cart_items", {
   status: mysqlEnum("status", ["pending", "added", "failed"])
     .notNull()
     .default("pending"),
+  /**
+   * Bumped every time the shopper edits and re-finalizes. Lets the storefront
+   * tell "same order, newer files and price" from a replayed finalize call.
+   */
+  revision: int("revision").notNull().default(1),
+  /** SHA-256 of the token that re-opens this order for editing. */
+  editTokenHash: char("edit_token_hash", { length: 64 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Product catalogue (migration 002)
+// ---------------------------------------------------------------------------
+
+/**
+ * One sellable gang-sheet product. Width is fixed per product (the roll it
+ * prints on); height comes from gangSheetProductSizes.
+ */
+export const gangSheetProducts = mysqlTable("gang_sheet_products", {
+  id: id(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  widthIn: decimal("width_in", { precision: 7, scale: 3 }).notNull(),
+  dpi: int("dpi").notNull().default(300),
+  // Formula inputs; a size may override the result with its own price.
+  pricePerSqIn: decimal("price_per_sq_in", { precision: 10, scale: 6 })
+    .notNull()
+    .default("0.014000"),
+  minPriceCents: int("min_price_cents").notNull().default(500),
+  currency: char("currency", { length: 3 }).notNull().default("USD"),
+  bleedIn: decimal("bleed_in", { precision: 6, scale: 3 }).notNull().default("0.125"),
+  safeZoneIn: decimal("safe_zone_in", { precision: 6, scale: 3 })
+    .notNull()
+    .default("0.250"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: int("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
+
+/**
+ * An allowed height for a product.
+ *
+ * `priceCents` is the admin's manual override: null = use the product formula,
+ * a value = charge exactly this. That single nullable column is what makes
+ * "formula plus per-size override" work without a second table.
+ */
+export const gangSheetProductSizes = mysqlTable("gang_sheet_product_sizes", {
+  id: id(),
+  productId: char("product_id", { length: 36 }).notNull(),
+  heightIn: decimal("height_in", { precision: 7, scale: 3 }).notNull(),
+  label: varchar("label", { length: 120 }),
+  priceCents: int("price_cents"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: int("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
+
+/** Quantity discount ladder, per product. */
+export const gangSheetProductTiers = mysqlTable("gang_sheet_product_tiers", {
+  id: id(),
+  productId: char("product_id", { length: 36 }).notNull(),
+  minQty: int("min_qty").notNull(),
+  // 0.15 = 15% off
+  discount: decimal("discount", { precision: 5, scale: 4 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/**
+ * Uploads indexed by the STOREFRONT's customer id.
+ *
+ * The `gallery` table above is keyed to a builder account. An embedded shopper
+ * is usually a guest there but a known customer on modfirst.com, so their
+ * uploads are indexed by the handoff token's customerId instead. Same S3
+ * objects — this is only what lets a returning shopper see past uploads.
+ */
+export const gangSheetCustomerAssets = mysqlTable("gang_sheet_customer_assets", {
+  id: id(),
+  externalCustomerId: varchar("external_customer_id", { length: 191 }).notNull(),
+  sessionId: char("session_id", { length: 36 }),
+  assetId: varchar("asset_id", { length: 64 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  s3Key: varchar("s3_key", { length: 500 }).notNull(),
+  mimeType: varchar("mime_type", { length: 100 }).notNull(),
+  naturalWidth: int("natural_width").notNull().default(0),
+  naturalHeight: int("natural_height").notNull().default(0),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull().default(0),
+  dpi: int("dpi"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
@@ -147,3 +245,7 @@ export type GalleryRow = typeof gallery.$inferSelect;
 export type ExportRow = typeof exportHistory.$inferSelect;
 export type GangSheetSessionRow = typeof gangSheetSessions.$inferSelect;
 export type GangSheetCartItemRow = typeof gangSheetCartItems.$inferSelect;
+export type GangSheetProductRow = typeof gangSheetProducts.$inferSelect;
+export type GangSheetProductSizeRow = typeof gangSheetProductSizes.$inferSelect;
+export type GangSheetProductTierRow = typeof gangSheetProductTiers.$inferSelect;
+export type GangSheetCustomerAssetRow = typeof gangSheetCustomerAssets.$inferSelect;

@@ -1,4 +1,3 @@
-import { SHEET_WIDTH_IN } from "../presets";
 import { setPngBlobDpi } from "./pngDpi";
 import { exportLargePng } from "./pngStream";
 import {
@@ -27,8 +26,12 @@ export async function exportPng(
   includeBackground: boolean,
   onProgress?: ProgressCallback
 ): Promise<Blob> {
-  // width is always the fixed 22.5" roll width
-  const { width, height } = outputPixelSize(SHEET_WIDTH_IN, ctx.sheet.heightIn, dpi);
+  // Use the sheet's own width — products print on different rolls.
+  const { width, height } = outputPixelSize(
+    ctx.sheet.widthIn,
+    ctx.sheet.heightIn,
+    dpi
+  );
   if (width > MAX_CANVAS_SIDE || height > MAX_CANVAS_SIDE) {
     return exportLargePng(ctx, dpi, includeBackground, onProgress);
   }
