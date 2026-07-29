@@ -1,69 +1,102 @@
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
-import { rateLimit } from "@/lib/server/api/rateLimit";
 import {
-  BLEED_IN,
-  QUANTITY_TIERS,
-  SAFE_ZONE_IN,
-  SHEET_HEIGHTS,
-  SHEET_WIDTH_IN,
-  calculatePrice,
-} from "@/lib/presets";
+  listActiveProducts,
+  priceBuild,
+  type Product,
+} from "@/lib/server/api/products";
+import { rateLimit } from "@/lib/server/api/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // GET /api/v1/gang-sheet/products
 //
-// The catalogue the storefront needs to render its product page: roll width,
-// the legal discrete heights, DPI choices, and the price of each size. Every
-// figure is read from lib/presets.ts or produced by calculatePrice() — this
-// route holds no pricing logic of its own.
+// The catalogue the storefront renders its product page from: every active
+// product, its roll width, its allowed heights, and the price of each size.
+//
+// Prices come from lib/server/api/products.ts — a size's admin-set override
+// wins, otherwise area x rate floored at the product minimum. This route holds
+// no pricing logic of its own.
 
 export const OPTIONS = preflight;
 
-export const GET = handle(async (req: Request) => {
-  rateLimit(req, "read");
+function present(product: Product) {
+  const sizes = product.sizes
+    .filter((s) => s.active)
+    .sort((a, b) => a.heightIn - b.heightIn)
+    .map((size) => {
+      const priced = priceBuild(product, [size.heightIn], 1);
+      return {
+        id: size.id,
+        widthIn: product.widthIn,
+        heightIn: size.heightIn,
+        label: size.label ?? `${product.widthIn}" × ${size.heightIn}"`,
+        areaSqIn: product.widthIn * size.heightIn,
+        unitPriceCents: priced.unitPriceCents,
+        unitPrice: priced.unitPriceCents / 100,
+        /** True when an admin set this price by hand rather than the formula. */
+        manualPrice: size.priceCents != null,
+      };
+    });
 
-  const sizes = SHEET_HEIGHTS.map((heightIn) => {
-    const price = calculatePrice(SHEET_WIDTH_IN, heightIn, 1);
-    return {
-      id: `gang-sheet-${SHEET_WIDTH_IN}x${heightIn}`,
-      widthIn: SHEET_WIDTH_IN,
-      heightIn,
-      label: `${SHEET_WIDTH_IN}" × ${heightIn}"`,
-      areaSqIn: SHEET_WIDTH_IN * heightIn,
-      unitPrice: price.unitPrice,
-      unitPriceCents: Math.round(price.unitPrice * 100),
-    };
-  });
-
-  return ok(
-    {
-      product: {
-        id: "dtf-gang-sheet",
-        name: "DTF Gang Sheet",
-        description:
-          "Direct-to-film gang sheet printed on a 22.5 inch roll. Height is chosen in 12 inch steps.",
-        currency: "USD",
-        // Width is fixed by the roll; only height varies.
-        widthIn: SHEET_WIDTH_IN,
-        minHeightIn: SHEET_HEIGHTS[0],
-        maxHeightIn: SHEET_HEIGHTS[SHEET_HEIGHTS.length - 1],
-        heightStepIn: 12,
-      },
-      sizes,
-      // Output resolutions the builder's SheetConfig accepts.
-      dpiOptions: [150, 300],
-      // Resolutions the export step can rasterise at.
-      exportDpiOptions: [150, 300, 600],
-      formats: ["png", "pdf"],
-      quantityTiers: QUANTITY_TIERS.map((t) => ({
+  return {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    description: product.description,
+    currency: product.currency,
+    // Width is fixed per product — only height varies.
+    widthIn: product.widthIn,
+    dpi: product.dpi,
+    minHeightIn: sizes.length ? sizes[0].heightIn : null,
+    maxHeightIn: sizes.length ? sizes[sizes.length - 1].heightIn : null,
+    sizes,
+    quantityTiers: product.tiers
+      .slice()
+      .sort((a, b) => a.minQty - b.minQty)
+      .map((t) => ({
         minQty: t.minQty,
         discount: t.discount,
         label: `${Math.round(t.discount * 100)}% off ${t.minQty}+ copies`,
       })),
-      printGuides: { bleedIn: BLEED_IN, safeZoneIn: SAFE_ZONE_IN },
+    printGuides: { bleedIn: product.bleedIn, safeZoneIn: product.safeZoneIn },
+  };
+}
+
+export const GET = handle(async (req: Request) => {
+  rateLimit(req, "read");
+
+  const products = await listActiveProducts();
+  const presented = products.map(present);
+
+  return ok(
+    {
+      products: presented,
+      // Resolutions the export step can rasterise at (independent of product).
+      exportDpiOptions: [150, 300, 600],
+      formats: ["png", "pdf"],
+
+      // ── Backward compatibility ────────────────────────────────────────────
+      // The original response was a single `product` + `sizes` for the one
+      // hardcoded DTF sheet. Anything already reading those keys keeps working;
+      // new callers should read `products[]`.
+      product: presented[0]
+        ? {
+            id: presented[0].slug,
+            name: presented[0].name,
+            description: presented[0].description,
+            currency: presented[0].currency,
+            widthIn: presented[0].widthIn,
+            minHeightIn: presented[0].minHeightIn,
+            maxHeightIn: presented[0].maxHeightIn,
+            heightStepIn: 12,
+          }
+        : null,
+      sizes: presented[0]?.sizes ?? [],
+      dpiOptions: [150, 300],
+      quantityTiers: presented[0]?.quantityTiers ?? [],
+      printGuides: presented[0]?.printGuides ?? { bleedIn: 0.125, safeZoneIn: 0.25 },
     },
     200,
     corsHeaders(req)

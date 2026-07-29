@@ -85,6 +85,11 @@ export function openApiDocument(origin: string) {
       { name: "Elements", description: "Designs placed on a sheet." },
       { name: "Compute", description: "Layout, pricing, validation and preview." },
       { name: "Cart", description: "Finalize a build and read cart items back." },
+      {
+        name: "Admin",
+        description:
+          "Product catalogue management. Same-origin only, admin cookie required.",
+      },
     ],
     components: {
       securitySchemes: {
@@ -787,6 +792,125 @@ export function openApiDocument(origin: string) {
               "Blocking quality issues, missing uploads, or terms not accepted."
             ),
             ...commonErrors,
+          },
+        },
+      },
+      "/api/v1/admin/products": {
+        get: {
+          tags: ["Admin"],
+          summary: "List every product, active and inactive",
+          description:
+            "Admin only, same-origin. Requires the `gs_session` cookie of an " +
+            "account with the admin role (or an email in ADMIN_EMAILS). Each " +
+            "product includes its sizes with both the formula price and any " +
+            "manual override, plus a worked price preview.",
+          security: [{ builderCookie: [] }],
+          responses: {
+            "200": { description: "Products with resolved pricing." },
+            "401": errorResponse("Not an admin."),
+          },
+        },
+        post: {
+          tags: ["Admin"],
+          summary: "Create a product",
+          description:
+            "Optionally accepts `sizes` and `tiers` in the same call, which is " +
+            "what the admin form posts.",
+          security: [{ builderCookie: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["slug", "name", "widthIn"],
+                  properties: {
+                    slug: { type: "string", examples: ["custom-sublimation-gang-sheets"] },
+                    name: { type: "string" },
+                    description: { type: ["string", "null"] },
+                    widthIn: { type: "number", description: "Roll width, 1–120 inches." },
+                    dpi: { type: "integer", enum: [150, 300] },
+                    pricePerSqIn: { type: "number" },
+                    minPriceCents: { type: "integer" },
+                    active: { type: "boolean" },
+                    sizes: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["heightIn"],
+                        properties: {
+                          heightIn: { type: "number" },
+                          label: { type: ["string", "null"] },
+                          priceCents: {
+                            type: ["integer", "null"],
+                            description:
+                              "Manual override. null = use the formula.",
+                          },
+                          active: { type: "boolean" },
+                        },
+                      },
+                    },
+                    tiers: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["minQty", "discount"],
+                        properties: {
+                          minQty: { type: "integer" },
+                          discount: { type: "number", description: "0.15 = 15% off." },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "201": { description: "Product created." },
+            "401": errorResponse("Not an admin."),
+            "409": errorResponse("Slug already in use."),
+          },
+        },
+      },
+      "/api/v1/admin/products/{id}": {
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+        ],
+        get: {
+          tags: ["Admin"],
+          summary: "One product with its pricing preview",
+          security: [{ builderCookie: [] }],
+          responses: {
+            "200": { description: "Product." },
+            "401": errorResponse("Not an admin."),
+            "404": errorResponse("No such product."),
+          },
+        },
+        patch: {
+          tags: ["Admin"],
+          summary: "Update a product, and optionally replace its sizes/tiers",
+          description:
+            "Fields you omit keep their current value. Sending `sizes` or " +
+            "`tiers` REPLACES that whole list — omit them to leave it alone.",
+          security: [{ builderCookie: [] }],
+          responses: {
+            "200": { description: "Updated." },
+            "401": errorResponse("Not an admin."),
+            "404": errorResponse("No such product."),
+          },
+        },
+        delete: {
+          tags: ["Admin"],
+          summary: "Delete a product",
+          description:
+            "Sizes and tiers cascade. Existing sessions and orders keep their " +
+            "productId and fall back to the original pricing, so deleting a " +
+            "product never rewrites an order that was already placed.",
+          security: [{ builderCookie: [] }],
+          responses: {
+            "200": { description: "Deleted." },
+            "401": errorResponse("Not an admin."),
           },
         },
       },

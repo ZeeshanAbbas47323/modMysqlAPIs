@@ -26,6 +26,29 @@ export function normalizeHeight(heightIn: number): number {
   return smallestHeightFor(heightIn);
 }
 
+/**
+ * Snap a height to the nearest legal size from an arbitrary ladder.
+ *
+ * Same rule as `normalizeHeight()` — smallest size that fits, clamped to the
+ * ends — but reads the ladder from the product instead of assuming the DTF
+ * product's 12" steps. A 43" sublimation sheet's sizes (24, 30, 36, 48…) are
+ * not evenly spaced, so the step arithmetic above cannot describe them.
+ *
+ * An empty ladder means "no product configured": the height passes through
+ * untouched rather than being forced to a size that does not exist.
+ */
+export function normalizeHeightIn(
+  heights: readonly number[],
+  heightIn: number
+): number {
+  if (heights.length === 0) return heightIn;
+  const min = heights[0];
+  const max = heights[heights.length - 1];
+  if (heightIn <= min) return min;
+  if (heightIn >= max) return max;
+  return heights.find((h) => h >= heightIn - 1e-6) ?? max;
+}
+
 export const DEFAULT_SHEET: SheetConfig = {
   widthIn: SHEET_WIDTH_IN,
   heightIn: 36,

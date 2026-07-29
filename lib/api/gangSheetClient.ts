@@ -1,6 +1,6 @@
 "use client";
 
-import type { CanvasElement, Sheet } from "@/lib/types";
+import type { BuilderProduct, CanvasElement, Sheet } from "@/lib/types";
 import type { NestOptions } from "@/lib/nesting/types";
 
 // Typed client for /api/v1/gang-sheet.
@@ -62,10 +62,12 @@ export interface ApiAsset {
 
 export interface ApiSession {
   id: string;
-  status: "draft" | "finalized" | "abandoned";
+  status: "draft" | "finalized" | "abandoned" | "reopened";
   revision: number;
   quantity: number;
   name: string | null;
+  /** The product this build is for — roll width and legal sheet heights. */
+  product: BuilderProduct | null;
   sheets: Sheet[];
   assets: ApiAsset[];
   createdAt: string;

@@ -1,6 +1,6 @@
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
-import { computePricing, computeStats } from "@/lib/server/api/calc";
+import { computeSessionPricing, computeStats, type PricingResult } from "@/lib/server/api/calc";
 import { revisionHeader } from "@/lib/server/api/present";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import { requireSession, saveMeta } from "@/lib/server/api/sessionStore";
@@ -15,7 +15,7 @@ type Ctx = { params: { id: string } };
 export const OPTIONS = preflight;
 
 function payload(
-  pricing: ReturnType<typeof computePricing>,
+  pricing: PricingResult,
   stats: ReturnType<typeof computeStats>
 ) {
   return {
@@ -47,7 +47,10 @@ export const GET = handle<Ctx>(async (req, { params }) => {
     : session.quantity;
 
   return ok(
-    payload(computePricing(session.state, quantity), computeStats(session.state)),
+    payload(
+      await computeSessionPricing(session.state, quantity, session.productId),
+      computeStats(session.state)
+    ),
     200,
     { ...corsHeaders(req), ...revisionHeader(session) }
   );
@@ -69,7 +72,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   return ok(
     {
       ...payload(
-        computePricing(updated.state, updated.quantity),
+        await computeSessionPricing(updated.state, updated.quantity, updated.productId),
         computeStats(updated.state)
       ),
       revision: updated.revision,

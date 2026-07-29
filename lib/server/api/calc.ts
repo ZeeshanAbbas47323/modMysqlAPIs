@@ -38,6 +38,7 @@ import { projectTotals, sheetStats, type SheetStats } from "@/lib/sheetStats";
 import type { CanvasElement, LibraryAsset, Sheet } from "@/lib/types";
 import { elementAABB } from "@/lib/units";
 import { ApiError } from "./errors";
+import { priceBuild, type Product as ProductType } from "./products";
 import type { SessionState } from "./sessionStore";
 import type { SessionAsset } from "./validate";
 
@@ -119,6 +120,10 @@ export interface PricingResult {
   /** Money in cents, so the cart never has to round a float. */
   unitPriceCents: number;
   totalPriceCents: number;
+  /** Set when the session is bound to a catalogue product. */
+  productId?: string | null;
+  productSlug?: string;
+  productName?: string;
 }
 
 /**
@@ -129,6 +134,50 @@ export interface PricingResult {
  * the shopper is buying N copies of the complete set — and sum the results.
  * This is composition, not a new formula: the per-square-inch rate, the $5
  * minimum, and the 5/10/25-copy discount tiers all remain in lib/presets.ts.
+ */
+export function computePricingForProduct(
+  state: SessionState,
+  quantity: number,
+  product: ProductType
+): PricingResult {
+  const priced = priceBuild(
+    product,
+    state.sheets.map((sh) => sh.config.heightIn),
+    quantity
+  );
+
+  return {
+    quantity: priced.quantity,
+    currency: "USD",
+    sheets: state.sheets.map((sh, i) => {
+      const line = priced.sheets[i];
+      return {
+        sheetId: sh.id,
+        name: sh.name,
+        widthIn: line.widthIn,
+        heightIn: line.heightIn,
+        unitPrice: line.unitPriceCents / 100,
+        discount: priced.discount,
+        discountedUnitPrice: line.discountedUnitPriceCents / 100,
+        total: line.totalCents / 100,
+      };
+    }),
+    unitPrice: priced.unitPriceCents / 100,
+    discount: priced.discount,
+    discountedUnitPrice: priced.discountedUnitPriceCents / 100,
+    total: priced.totalPriceCents / 100,
+    unitPriceCents: priced.discountedUnitPriceCents,
+    totalPriceCents: priced.totalPriceCents,
+    productId: priced.productId,
+    productSlug: priced.productSlug,
+    productName: priced.productName,
+  };
+}
+
+/**
+ * Legacy path: price a session that has no product, using the original
+ * per-sheet calculatePrice() composition. Kept so an order placed before the
+ * catalogue existed still prices to the same cent.
  */
 export function computePricing(
   state: SessionState,
@@ -171,6 +220,27 @@ export function computePricing(
     unitPriceCents: Math.round(discountedUnitPrice * 100),
     totalPriceCents: Math.round(total * 100),
   };
+}
+
+/**
+ * Price a session, picking the right engine for it.
+ *
+ * A session bound to a catalogue product is priced from that product (formula
+ * plus any per-size override the admin set). A session with no product — one
+ * created before the catalogue existed — keeps the original lib/presets.ts
+ * behaviour, so its price never moves.
+ */
+export async function computeSessionPricing(
+  state: SessionState,
+  quantity: number,
+  productId: string | null | undefined
+): Promise<PricingResult> {
+  if (!productId) return computePricing(state, quantity);
+  const { resolveProduct } = await import("./products");
+  const product = await resolveProduct(productId);
+  // resolveProduct falls back when the product was deleted; in that case the
+  // fallback's numbers are identical to the legacy formula anyway.
+  return computePricingForProduct(state, quantity, product);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,26 @@
 export type Unit = "in" | "cm" | "px";
 
+/**
+ * The product a build is for: which roll it prints on, and which sheet heights
+ * the shopper may choose.
+ *
+ * Supplied by the API when the storefront opens a session. In standalone mode
+ * it is null and the builder falls back to the constants in lib/presets.ts —
+ * which is what keeps the original app behaving exactly as it always has.
+ */
+export interface BuilderProduct {
+  id: string | null;
+  slug: string;
+  name: string;
+  /** Roll width in inches. Fixed for the product; only height varies. */
+  widthIn: number;
+  /** Legal sheet heights, ascending. Drives the size dropdown. */
+  heights: number[];
+  dpi: number;
+  bleedIn?: number;
+  safeZoneIn?: number;
+}
+
 export type Dpi = 150 | 300;
 
 export interface SheetConfig {

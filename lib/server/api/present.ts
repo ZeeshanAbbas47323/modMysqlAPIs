@@ -1,5 +1,6 @@
 import { presignGet, isS3Configured } from "@/lib/server/s3";
-import { computePricing, computeStats, computeValidation } from "./calc";
+import { computeSessionPricing, computeStats, computeValidation } from "./calc";
+import { allowedHeights, resolveProduct } from "./products";
 import type { GangSheetSession } from "./sessionStore";
 
 // Response shaping. One place decides what a session looks like on the wire, so
@@ -47,12 +48,28 @@ export async function presentSession(
 ) {
   const assets = await presentAssets(session, opts.withAssetUrls ?? true);
 
+  // The builder needs the product's roll width and its legal heights to render
+  // the sheet and populate the size dropdown, so every session carries them.
+  const product = await resolveProduct(session.productId);
+
   const base = {
     id: session.id,
     status: session.status,
     revision: session.revision,
     quantity: session.quantity,
     name: session.name,
+    product: {
+      id: product.id,
+      slug: product.slug,
+      name: product.name,
+      widthIn: product.widthIn,
+      dpi: product.dpi,
+      currency: product.currency,
+      /** Legal sheet heights, ascending — the builder's size dropdown. */
+      heights: allowedHeights(product),
+      bleedIn: product.bleedIn,
+      safeZoneIn: product.safeZoneIn,
+    },
     externalCustomerId: session.externalCustomerId,
     externalCartId: session.externalCartId,
     createdAt: new Date(session.createdAt).toISOString(),
@@ -68,7 +85,7 @@ export async function presentSession(
     ...base,
     // All three come from the builder's own modules — see lib/server/api/calc.ts
     stats: computeStats(session.state),
-    pricing: computePricing(session.state, session.quantity),
+    pricing: await computeSessionPricing(session.state, session.quantity, session.productId),
     validation: computeValidation(session.state),
   };
 }

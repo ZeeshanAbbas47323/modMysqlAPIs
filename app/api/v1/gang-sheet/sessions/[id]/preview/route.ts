@@ -1,7 +1,7 @@
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
 import {
-  computePricing,
+  computeSessionPricing,
   computeStats,
   computeValidation,
 } from "@/lib/server/api/calc";
@@ -36,7 +36,7 @@ export const GET = handle<Ctx>(async (req, { params }) => {
   const assetUrls = new Map(presented.assets.map((a) => [a.id, a.url]));
 
   const stats = computeStats(session.state);
-  const pricing = computePricing(session.state, session.quantity);
+  const pricing = await computeSessionPricing(session.state, session.quantity, session.productId);
   const validation = computeValidation(session.state);
 
   const sheets = session.state.sheets.map((sh) => ({

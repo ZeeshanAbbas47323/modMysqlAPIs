@@ -1,10 +1,10 @@
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
+import { findProduct } from "@/lib/server/api/products";
 import { presentSession, revisionHeader } from "@/lib/server/api/present";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import {
   createSession,
-  emptyState,
   pruneExpired,
   type SessionState,
 } from "@/lib/server/api/sessionStore";
@@ -44,7 +44,14 @@ export const POST = handle(async (req: Request) => {
     };
   }
 
+  // `productId` accepts either the product's slug or its id — the storefront
+  // usually has the slug on hand. Omit it and the session opens on the default
+  // product, which keeps every existing integration working unchanged.
+  const productRef = v.optStr(body.productId ?? body.product, "productId", 120);
+  const product = productRef ? await findProduct(productRef) : undefined;
+
   const { session, token, claims } = await createSession({
+    product,
     handoffToken: v.optStr(body.handoffToken, "handoffToken", 4096),
     origin: req.headers.get("origin") ?? undefined,
     name: v.optStr(body.name, "name", v.LIMITS.maxNameLength),
@@ -52,7 +59,11 @@ export const POST = handle(async (req: Request) => {
       body.quantity === undefined
         ? 1
         : v.int(body.quantity, "quantity", 1, v.LIMITS.maxQuantity),
-    state: state ?? emptyState(),
+    // Only pass a state when the caller actually supplied one. Passing
+    // `emptyState()` here would build the blank sheet WITHOUT the product and
+    // then win over createSession's own product-aware default — which is how a
+    // 43" session ended up on a 22.5" sheet.
+    state,
   });
 
   // Opportunistic housekeeping; never blocks the response.

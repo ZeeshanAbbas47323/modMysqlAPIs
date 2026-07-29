@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  MAX_SHEET_IN,
-  SHEET_HEIGHTS,
-  SHEET_WIDTH_IN,
-} from "@/lib/presets";
+import { SHEET_HEIGHTS } from "@/lib/presets";
 import { useBuilder } from "@/lib/store";
 import type { Dpi } from "@/lib/types";
 
@@ -56,13 +52,22 @@ export default function SheetConfigPanel() {
   const sheet = useBuilder((s) => s.sheet);
   const setSheet = useBuilder((s) => s.setSheet);
   const addSheet = useBuilder((s) => s.addSheet);
+  const product = useBuilder((s) => s.product);
 
-  const heightIndex = SHEET_HEIGHTS.indexOf(sheet.heightIn);
-  const atMax = sheet.heightIn >= MAX_SHEET_IN;
+  // Sizes come from the product when the storefront opened this session, so a
+  // 43" sublimation build offers 24/30/36/48… rather than the DTF 12" ladder.
+  // Standalone falls back to the built-in list.
+  const heights =
+    product && product.heights.length > 0 ? product.heights : SHEET_HEIGHTS;
+  const width = sheet.widthIn;
+
+  const heightIndex = heights.indexOf(sheet.heightIn);
+  const atMin = heightIndex === 0;
+  const atMax = heightIndex === heights.length - 1;
 
   const stepHeight = (dir: 1 | -1) => {
     const idx = heightIndex === -1 ? 0 : heightIndex;
-    const next = SHEET_HEIGHTS[Math.min(SHEET_HEIGHTS.length - 1, Math.max(0, idx + dir))];
+    const next = heights[Math.min(heights.length - 1, Math.max(0, idx + dir))];
     if (next !== undefined) setSheet({ heightIn: next });
   };
 
@@ -70,9 +75,11 @@ export default function SheetConfigPanel() {
     <div>
       <Section title="Sheet size">
         <div className="mb-2 flex items-center justify-between rounded border border-surface-3 bg-surface-2 px-2.5 py-1.5 text-xs">
-          <span className="text-gray-400">Width (fixed)</span>
+          <span className="text-gray-400">
+            {product ? product.name : "Width (fixed)"}
+          </span>
           <span className="font-semibold tabular-nums text-gray-100">
-            {SHEET_WIDTH_IN}&quot;
+            {width}&quot; wide
           </span>
         </div>
 
@@ -83,7 +90,7 @@ export default function SheetConfigPanel() {
           <button
             type="button"
             onClick={() => stepHeight(-1)}
-            disabled={heightIndex <= 0}
+            disabled={atMin}
             aria-label="Shorter sheet"
             className="flex w-8 shrink-0 items-center justify-center rounded border border-surface-3 text-gray-300 hover:border-gray-500 disabled:opacity-30"
           >
@@ -94,9 +101,9 @@ export default function SheetConfigPanel() {
             onChange={(e) => setSheet({ heightIn: parseFloat(e.target.value) })}
             className="flex-1 rounded border border-surface-3 bg-surface-2 px-2 py-1.5 text-xs text-gray-100 outline-none focus:border-accent"
           >
-            {SHEET_HEIGHTS.map((h) => (
+            {heights.map((h) => (
               <option key={h} value={h}>
-                {SHEET_WIDTH_IN}&quot; × {h}&quot;
+                {width}&quot; × {h}&quot;
               </option>
             ))}
           </select>
@@ -114,7 +121,8 @@ export default function SheetConfigPanel() {
         {atMax && (
           <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-950/40 p-2.5 text-[11px] text-amber-200">
             <p className="mb-2">
-              This sheet is at the {MAX_SHEET_IN}&quot; maximum. Need more room?
+              This sheet is at the {heights[heights.length - 1]}&quot; maximum.
+              Need more room?
             </p>
             <button
               type="button"

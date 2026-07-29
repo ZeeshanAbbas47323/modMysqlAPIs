@@ -4,7 +4,8 @@ import { getSession } from "@/lib/server/auth";
 import { getDb, isDbConfigured } from "@/lib/server/db";
 import { gangSheetSessions, type GangSheetSessionRow } from "@/lib/server/schema";
 import { DEFAULT_SHEET, SHEET_WIDTH_IN } from "@/lib/presets";
-import type { Sheet } from "@/lib/types";
+import type { Sheet, SheetConfig } from "@/lib/types";
+import { allowedHeights, type Product } from "./products";
 import { ApiError } from "./errors";
 import { verifyHandoffToken, type HandoffClaims } from "./handoff";
 import * as v from "./validate";
@@ -33,6 +34,8 @@ export interface GangSheetSession {
   quantity: number;
   name: string | null;
   userId: string | null;
+  /** Product this build is priced against. NULL on pre-catalogue sessions. */
+  productId: string | null;
   externalCustomerId: string | null;
   externalCartId: string | null;
   state: SessionState;
@@ -54,15 +57,26 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** A fresh, single-sheet state matching what the builder starts with. */
-export function emptyState(): SessionState {
+/**
+ * A fresh, single-sheet state.
+ *
+ * Width and the starting height come from the product, so a 43" sublimation
+ * session opens on a 43" sheet. With no product it reproduces the original
+ * hardcoded defaults exactly.
+ */
+export function emptyState(product?: Product): SessionState {
+  const widthIn = product?.widthIn ?? SHEET_WIDTH_IN;
+  const heights = product ? allowedHeights(product) : [];
+  // Open on the product's smallest size — the cheapest thing the shopper can
+  // buy — falling back to the builder's own default when there is no product.
+  const heightIn = heights.length > 0 ? heights[0] : DEFAULT_SHEET.heightIn;
+
   return {
     sheets: [
       {
         id: randomBytes(8).toString("hex"),
         name: "Sheet 1",
-        // Same defaults the store's makeSheet() applies, width pinned to the roll.
-        config: { ...DEFAULT_SHEET, widthIn: SHEET_WIDTH_IN },
+        config: { ...DEFAULT_SHEET, widthIn, heightIn, dpi: (product?.dpi ?? DEFAULT_SHEET.dpi) as SheetConfig["dpi"] },
         elements: [],
       },
     ],
@@ -78,6 +92,7 @@ function toSession(row: GangSheetSessionRow): GangSheetSession {
     quantity: row.quantity,
     name: row.name,
     userId: row.userId,
+    productId: row.productId,
     externalCustomerId: row.externalCustomerId,
     externalCartId: row.externalCartId,
     state: row.state as SessionState,
@@ -98,6 +113,8 @@ export interface CreateSessionInput {
   name?: string;
   quantity?: number;
   state?: SessionState;
+  /** Product the storefront opened the builder for. Omit for the default. */
+  product?: Product;
 }
 
 export interface CreatedSession {
@@ -122,13 +139,14 @@ export async function createSession(
 
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
   const id = crypto.randomUUID();
-  const state = input.state ?? emptyState();
+  const state = input.state ?? emptyState(input.product);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
   await getDb().insert(gangSheetSessions).values({
     id,
     tokenHash: hashToken(token),
     userId: builderSession?.uid ?? null,
+    productId: input.product?.id ?? null,
     externalCustomerId: claims?.customerId ?? null,
     externalCartId: claims?.cartId ?? null,
     origin: input.origin?.slice(0, 255) ?? null,

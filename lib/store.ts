@@ -4,11 +4,13 @@ import type { NestPlacement, NestStats } from "./nesting/types";
 import {
   DEFAULT_SHEET,
   normalizeHeight,
-  SHEET_WIDTH_IN,
+  normalizeHeightIn,
+  SHEET_HEIGHTS,
 } from "./presets";
 import { DEFAULT_FONT, measureText } from "./text";
 import type {
   AlignType,
+  BuilderProduct,
   CanvasElement,
   ExportJob,
   ImageToolOp,
@@ -49,6 +51,12 @@ export interface SheetBuild {
 }
 
 export interface BuilderState {
+  /**
+   * The product this build is for, when the session came from the storefront.
+   * null = standalone, and every sheet rule falls back to lib/presets.ts.
+   */
+  product: BuilderProduct | null;
+
   sheets: Sheet[];
   activeSheetId: string;
   /** Read-only mirror of the active sheet's config (kept in sync). */
@@ -162,6 +170,8 @@ export interface BuilderState {
 
   // sheet config
   setSheet: (patch: Partial<SheetConfig>) => void;
+  /** Bind the build to a product (called once when an API session loads). */
+  setProduct: (product: BuilderProduct | null) => void;
 
   // multi-sheet management
   addSheet: () => void;
@@ -190,6 +200,14 @@ export interface BuilderState {
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
+/**
+ * Width is NOT pinned here any more.
+ *
+ * It used to be forced to the 22.5" DTF roll, which silently rewrote every
+ * sheet of a 43" sublimation build back to 22.5". Every caller already passes a
+ * config carrying the right width (the active sheet's, or DEFAULT_SHEET for a
+ * fresh standalone project), so spreading it through is both correct and enough.
+ */
 function makeSheet(
   name: string,
   config: SheetConfig,
@@ -198,9 +216,21 @@ function makeSheet(
   return {
     id: uid(),
     name,
-    config: { ...config, widthIn: SHEET_WIDTH_IN },
+    config: { ...config },
     elements,
   };
+}
+
+/** The height ladder in force: the product's, or the built-in DTF steps. */
+function heightsFor(product: BuilderProduct | null): readonly number[] {
+  return product && product.heights.length > 0 ? product.heights : SHEET_HEIGHTS;
+}
+
+/** Snap a height to the active ladder. */
+function snapHeight(product: BuilderProduct | null, heightIn: number): number {
+  return product && product.heights.length > 0
+    ? normalizeHeightIn(product.heights, heightIn)
+    : normalizeHeight(heightIn);
 }
 
 function takeSnapshot(s: Pick<BuilderState, "sheets" | "activeSheetId">): Snapshot {
@@ -257,6 +287,7 @@ export const useBuilder = create<BuilderState>((set, get) => {
 
   return {
     ...init,
+    product: null,
     assets: [],
     selectedIds: [],
     unit: "in",
@@ -748,12 +779,15 @@ export const useBuilder = create<BuilderState>((set, get) => {
           if (patch[k] !== undefined) (globalPatch as Record<string, unknown>)[k] = patch[k];
         }
         const newHeight =
-          patch.heightIn !== undefined ? normalizeHeight(patch.heightIn) : undefined;
+          patch.heightIn !== undefined
+            ? snapHeight(s.product, patch.heightIn)
+            : undefined;
         const sheets = s.sheets.map((sh) => {
+          // Width is deliberately not overridden — each sheet keeps the roll
+          // width of its own product.
           const config: SheetConfig = {
             ...sh.config,
             ...globalPatch,
-            widthIn: SHEET_WIDTH_IN,
           };
           if (sh.id === s.activeSheetId && newHeight !== undefined) {
             config.heightIn = newHeight;
@@ -763,6 +797,28 @@ export const useBuilder = create<BuilderState>((set, get) => {
         return { sheets, ...mirror(sheets, s.activeSheetId) };
       });
     },
+
+    /**
+     * Bind the build to a product.
+     *
+     * Sheets are re-pinned to the product's roll width and their heights
+     * snapped onto its ladder, so a session that arrives with a stale width (or
+     * a height the product no longer sells) is corrected rather than left in a
+     * state the shopper cannot buy. Not a history step: this runs during load.
+     */
+    setProduct: (product) =>
+      set((s) => {
+        if (!product) return { product: null };
+        const sheets = s.sheets.map((sh) => ({
+          ...sh,
+          config: {
+            ...sh.config,
+            widthIn: product.widthIn,
+            heightIn: snapHeight(product, sh.config.heightIn),
+          },
+        }));
+        return { product, sheets, ...mirror(sheets, s.activeSheetId) };
+      }),
 
     // ---- multi-sheet management -----------------------------------------
     addSheet: () => {
@@ -869,8 +925,7 @@ export const useBuilder = create<BuilderState>((set, get) => {
                 elements: activeElements,
                 config: {
                   ...sh.config,
-                  widthIn: SHEET_WIDTH_IN,
-                  heightIn: normalizeHeight(activeHeightIn),
+                  heightIn: snapHeight(s.product, activeHeightIn),
                 },
               }
             : sh
@@ -878,7 +933,7 @@ export const useBuilder = create<BuilderState>((set, get) => {
         const created = extraSheets.map((es, i) =>
           makeSheet(
             es.name ?? `Sheet ${s.sheets.length + i + 1}`,
-            { ...baseConfig, heightIn: normalizeHeight(es.heightIn) },
+            { ...baseConfig, heightIn: snapHeight(s.product, es.heightIn) },
             es.elements
           )
         );
@@ -908,7 +963,20 @@ export const useBuilder = create<BuilderState>((set, get) => {
     },
 
     resetProject: () => {
+      const { product } = get();
       const fresh = initialState();
+      // A reset clears the work, not the product. Without this the blank sheet
+      // would come back on DEFAULT_SHEET's 22.5" roll even inside a 43" build.
+      if (product) {
+        const heights = heightsFor(product);
+        const config: SheetConfig = {
+          ...fresh.sheets[0].config,
+          widthIn: product.widthIn,
+          heightIn: heights[0] ?? fresh.sheets[0].config.heightIn,
+        };
+        fresh.sheets[0].config = config;
+        fresh.sheet = config;
+      }
       set({
         ...fresh,
         assets: [],

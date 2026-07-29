@@ -233,6 +233,11 @@ export function useGangSheetSession(): GangSheetSessionState {
         for (const a of session.assets) uploadedRef.current.add(a.id);
 
         const store = useBuilder.getState();
+        // Bind the product FIRST: it decides the roll width and the legal
+        // heights, and setProduct re-pins any sheet that disagrees. Doing it
+        // after loadProject would briefly render the sheet at the wrong width.
+        if (session.product) store.setProduct(session.product);
+
         // loadProject() is the store's own restore path — same one the
         // localStorage and .json flows use. No new state handling here.
         if (session.sheets.length > 0) {
@@ -240,6 +245,11 @@ export function useGangSheetSession(): GangSheetSessionState {
         } else if (assets.length > 0) {
           store.addAssets(assets);
         }
+        // loadProject replaces the sheets wholesale, so re-apply the product to
+        // correct anything the stored state got wrong (e.g. a height the admin
+        // has since removed from the catalogue).
+        if (session.product) useBuilder.getState().setProduct(session.product);
+
         if (session.quantity) store.setQuantity(session.quantity);
 
         // Seed the change detector so the restore does not trigger a save,

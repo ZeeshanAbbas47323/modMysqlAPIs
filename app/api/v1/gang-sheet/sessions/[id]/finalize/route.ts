@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { ApiError, handle, ok } from "@/lib/server/api/errors";
-import { computePricing, computeStats, computeValidation } from "@/lib/server/api/calc";
+import { computeSessionPricing, computeStats, computeValidation } from "@/lib/server/api/calc";
 import { isHandoffConfigured, signCartPayload } from "@/lib/server/api/handoff";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import {
@@ -264,7 +264,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   }
 
   // ---- Price: computed from stored state, never from the request ----------
-  const pricing = computePricing(session.state, quantity);
+  const pricing = await computeSessionPricing(session.state, quantity, session.productId);
   const stats = computeStats(session.state);
 
   const metrics = {
