@@ -1,3 +1,4 @@
+import { publicOrigin } from "@/lib/server/api/origin";
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
 import { findProduct } from "@/lib/server/api/products";
@@ -69,7 +70,7 @@ export const POST = handle(async (req: Request) => {
   // Opportunistic housekeeping; never blocks the response.
   void pruneExpired();
 
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   const builderUrl = `${origin}/builder?session=${session.id}&token=${encodeURIComponent(token)}`;
 
   return ok(

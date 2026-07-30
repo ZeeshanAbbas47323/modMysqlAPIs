@@ -167,6 +167,7 @@ shows **Export**, 22.5" × 36", and localStorage persistence.
 
 ```bash
 # Core
+PUBLIC_ORIGIN=https://builder.modfirst.com   # see the note below — set this
 DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME
 AWS_REGION / AWS_BUCKET_NAME
 AUTH_SECRET
@@ -177,6 +178,13 @@ ALLOWED_ORIGINS=https://modfirst.com,https://www.modfirst.com
 STORE_HANDOFF_SECRET=<64 hex, identical on both hosts>
 STORE_API_KEY=<64 hex, identical on both hosts, server-only>
 ```
+
+### PUBLIC_ORIGIN — the other classic failure
+Behind nginx, `new URL(req.url).origin` is the internal `http://127.0.0.1:3000`.
+Any link built from it (admin "Edit", `editUrl`, `builderUrl`) points at the
+server's own loopback. `lib/server/api/origin.ts` falls back to
+`X-Forwarded-Proto`/`Host`, but **set `PUBLIC_ORIGIN` in production** and stop
+depending on the proxy being configured correctly.
 
 ### S3 CORS — the classic failure
 The browser uploads straight to S3, so the bucket must allow `GET` + `PUT` from

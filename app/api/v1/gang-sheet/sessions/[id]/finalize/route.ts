@@ -1,3 +1,4 @@
+import { publicOrigin } from "@/lib/server/api/origin";
 import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
@@ -356,7 +357,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
 
   // Minted here so it can be hashed into the row and returned once below.
   const editToken = randomBytes(32).toString("base64url");
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
 
   const id = crypto.randomUUID();
   try {

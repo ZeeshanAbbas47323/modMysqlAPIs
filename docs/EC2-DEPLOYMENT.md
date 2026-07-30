@@ -333,6 +333,11 @@ nano /var/www/gangsheet/.env.production
 ```bash
 NODE_ENV=production
 
+# ── Public origin (set this) ────────────────────────────────────────────────
+# Without it, links the server builds (admin "Edit", editUrl, builderUrl) are
+# derived from the proxied request and can come out as http://localhost:3000.
+PUBLIC_ORIGIN=https://builder.modfirst.com
+
 # ── Database ────────────────────────────────────────────────────────────────
 DB_HOST=gangsheet-db.xxxx.us-east-1.rds.amazonaws.com
 DB_PORT=3306

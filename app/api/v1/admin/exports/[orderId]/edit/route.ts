@@ -1,13 +1,19 @@
+import { publicOrigin } from "@/lib/server/api/origin";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { handle, ok } from "@/lib/server/api/errors";
 import { requireAdmin } from "@/lib/server/api/adminProducts";
 import { ApiError } from "@/lib/server/api/errors";
 import { findProduct } from "@/lib/server/api/products";
-import { createSession, type SessionState } from "@/lib/server/api/sessionStore";
+import {
+  createSession,
+  saveState,
+  type SessionState,
+} from "@/lib/server/api/sessionStore";
 import * as v from "@/lib/server/api/validate";
 import { getDb } from "@/lib/server/db";
 import { gangSheetCartItems, exportHistory } from "@/lib/server/schema";
+import { copyObject, isS3Configured } from "@/lib/server/s3";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -113,7 +119,39 @@ export const POST = handle<Ctx>(async (req, { params }) => {
     product,
   });
 
-  const origin = new URL(req.url).origin;
+  // ── Copy the artwork into this session's own prefix ──────────────────────
+  //
+  // The snapshot's assets point at the ORIGINAL session's S3 prefix. Every
+  // session is expected to own the objects under `gang-sheets/{its id}/assets/`
+  // — the builder's autosave derives each key from the session id, so leaving
+  // foreign keys here means the first save rewrites them to paths that hold
+  // nothing and every image silently breaks.
+  //
+  // Copying also keeps the admin copy independent: deleting or expiring the
+  // customer's session cannot pull the artwork out from under it.
+  if (validated.assets.length > 0 && isS3Configured()) {
+    const copied: typeof validated.assets = [];
+
+    for (const asset of validated.assets) {
+      const target = `gang-sheets/${session.id}/assets/${asset.id}`;
+      if (asset.s3Key === target) {
+        copied.push(asset);
+        continue;
+      }
+      try {
+        await copyObject(asset.s3Key, target);
+        copied.push({ ...asset, s3Key: target });
+      } catch (err) {
+        // One unreadable object should not block the whole admin copy — the
+        // sheet still opens, and that design reports `missing-asset`.
+        console.error("[admin] asset copy failed:", asset.s3Key, "->", target, err);
+      }
+    }
+
+    await saveState(session, { ...validated, assets: copied });
+  }
+
+  const origin = publicOrigin(req);
   return ok({
     sessionId: session.id,
     sourceOrderId: orderId,

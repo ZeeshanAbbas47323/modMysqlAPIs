@@ -1,3 +1,4 @@
+import { publicOrigin } from "@/lib/server/api/origin";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
@@ -95,7 +96,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
     })
     .where(eq(gangSheetSessions.id, session.id));
 
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   const builderUrl =
     `${origin}/builder?session=${session.id}` +
     `&token=${encodeURIComponent(token)}` +
