@@ -979,7 +979,10 @@ export const useBuilder = create<BuilderState>((set, get) => {
       }
       set({
         ...fresh,
-        assets: [],
+        // `assets` is deliberately NOT cleared. Reset means "start this sheet
+        // over", not "throw away my uploads" — re-uploading artwork the shopper
+        // already gave us is the most annoying thing a reset could do. The
+        // image library survives; only the sheets and their layout go.
         selectedIds: [],
         past: [],
         future: [],

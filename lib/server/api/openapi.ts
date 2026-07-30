@@ -890,6 +890,44 @@ export function openApiDocument(origin: string) {
           },
         },
       },
+      "/api/v1/admin/exports/{orderId}/edit": {
+        parameters: [
+          { name: "orderId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        post: {
+          tags: ["Admin"],
+          summary: "Open an editable admin copy of a customer's sheet",
+          description:
+            "Creates a NEW session from the order's stored snapshot and returns " +
+            "a builder URL. Deliberately not the customer's own session: an " +
+            "admin nudging artwork must not silently change the order the " +
+            "customer is being charged for.\n\n" +
+            "Falls back to export history for standalone exports, whose " +
+            "snapshots carry sheets but no assets — image elements there will " +
+            "report `missing-asset` until re-uploaded.",
+          security: [{ builderCookie: [] }],
+          responses: {
+            "200": {
+              description: "Admin copy created.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      sessionId: { type: "string" },
+                      sourceOrderId: { type: "string" },
+                      builderUrl: { type: "string" },
+                    },
+                  },
+                },
+              },
+            },
+            "401": errorResponse("Not an admin."),
+            "404": errorResponse("No such export."),
+            "410": errorResponse("No editable design data on that export."),
+          },
+        },
+      },
       "/api/v1/admin/products": {
         get: {
           tags: ["Admin"],

@@ -7,6 +7,7 @@ import ProductsPanel from "@/components/admin/ProductsPanel";
 
 interface AdminRecord {
   id: string;
+  orderId: string;
   userEmail: string | null;
   name: string;
   createdAt: number;
@@ -178,6 +179,26 @@ function Dashboard({ email }: { email: string }) {
     };
   }, []);
 
+  /**
+   * Open an editable ADMIN COPY of a customer's sheet.
+   *
+   * Deliberately a new session, not the customer's own — an admin nudging
+   * artwork must not silently change the order the customer is being charged
+   * for. Opens in a new tab so the dashboard stays put.
+   */
+  const openInBuilder = useCallback(async (rec: AdminRecord) => {
+    const res = await fetch(
+      `/api/v1/admin/exports/${encodeURIComponent(rec.orderId)}/edit`,
+      { method: "POST" }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert(data?.error?.message ?? "Could not open this sheet for editing.");
+      return;
+    }
+    window.open(data.builderUrl, "_blank", "noopener");
+  }, []);
+
   const download = useCallback(async (rec: AdminRecord) => {
     if (!rec.storagePath) {
       alert("No stored file for this export (it predates file storage).");
@@ -305,6 +326,14 @@ function Dashboard({ email }: { email: string }) {
                             title={r.storagePath ? "Download files" : "No stored file"}
                           >
                             Download
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openInBuilder(r)}
+                            className="ml-1.5 rounded border border-surface-3 px-2.5 py-1 font-medium text-gray-300 hover:border-accent hover:text-white"
+                            title="Open an editable copy in the builder"
+                          >
+                            Edit
                           </button>
                         </td>
                       </tr>

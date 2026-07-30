@@ -99,9 +99,25 @@ Full CRUD: products, roll width, formula, size ladder (with per-size manual
 price), discount tiers. Requires an admin `gs_session` cookie.
 
 ### Design library ("My designs" tab in the sidebar)
-The customer's artwork from earlier sessions, keyed on `externalCustomerId` (from
-the handoff token) or the signed-in builder account. Importing **copies** the S3
-object into the new session's prefix — never references it.
+Two sources, one UI (`hooks/useDesignLibrary.ts`):
+
+- **API mode** — the customer's artwork from earlier sessions, keyed on
+  `externalCustomerId` (from the handoff token) or the signed-in builder
+  account. Importing **copies** the S3 object into the new session's prefix.
+- **Standalone** — the signed-in account's stored gallery (`/api/assets`).
+  Nothing to copy; the design is just pulled into the builder. The tab hides
+  itself when signed out.
+
+### Reset
+`resetProject()` clears sheets and layout but **keeps the image library**, and
+the toolbar no longer calls `clearLocal()`. Re-uploading artwork the shopper
+already gave us is the worst thing a reset could do.
+
+### Admin "Edit" on an export
+`/admin` → Exports → **Edit** creates a NEW session from the order's snapshot
+(`POST /api/v1/admin/exports/{orderId}/edit`) and opens it in a new tab.
+Deliberately not the customer's own session — an admin nudging artwork must not
+change the order the customer is being charged for.
 
 ### Edit a placed order
 `cartItem.editUrl` (returned once, on the finalize that creates the order) →
@@ -130,6 +146,10 @@ GS_BASE_URL=http://localhost:3101 node tests/edit-flow.mjs   #  26 assertions
 ```
 
 **Expected: 190 passed, 0 failed.**
+
+> `window.__builder` is dev-only. To exercise store behaviour against a
+> production build, seed `localStorage['gangsheet-project-v1']` and reload —
+> `usePersistence` restores it.
 
 `api-suite.mjs` includes a coverage check that fails if a route exists without an
 OpenAPI entry — so adding a route means updating `lib/server/api/openapi.ts`.

@@ -17,6 +17,8 @@ export async function GET(): Promise<Response> {
   const rows = await getDb()
     .select({
       id: exportHistory.id,
+      // Needed by the admin "Edit" action, which opens a copy of the sheet.
+      orderId: exportHistory.orderId,
       userId: exportHistory.userId,
       userEmail: users.email,
       name: exportHistory.name,

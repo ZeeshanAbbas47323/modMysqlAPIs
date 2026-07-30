@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersistence } from "@/hooks/usePersistence";
-import { clearLocal } from "@/lib/persistence";
 import { useBuilder } from "@/lib/store";
 import { signOut } from "@/lib/auth-client";
 import type { Unit } from "@/lib/types";
@@ -87,10 +86,12 @@ export default function Toolbar() {
   const handleReset = () => {
     if (
       confirm(
-        "Reset the builder? This clears all sheets, uploaded images, and settings. This cannot be undone."
+        "Reset the builder? This clears your sheets and layout. Your uploaded images are kept. This cannot be undone."
       )
     ) {
-      clearLocal();
+      // No clearLocal() here: wiping localStorage would take the image library
+      // with it, and reset is only meant to clear the sheets. Autosave writes
+      // the emptied sheets (with the assets intact) straight after.
       resetProject();
     }
   };
