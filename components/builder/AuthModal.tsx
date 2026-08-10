@@ -114,7 +114,7 @@ export default function AuthModal() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+            className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-accent-hover disabled:opacity-50"
           >
             {busy
               ? "Working…"

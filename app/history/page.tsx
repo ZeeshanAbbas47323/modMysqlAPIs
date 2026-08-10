@@ -113,7 +113,7 @@ function Login({ onSignedIn }: { onSignedIn: (email: string) => void }) {
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+        className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-hover disabled:opacity-50"
       >
         {busy ? "Signing in…" : "Sign in"}
       </button>
@@ -190,7 +190,7 @@ function HistoryList({ signedIn }: { signedIn: boolean }) {
             type="button"
             onClick={() => void download(r)}
             disabled={busy === r.id}
-            className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-black hover:bg-accent-hover disabled:opacity-50"
           >
             {busy === r.id ? "Downloading…" : "Download"}
           </button>

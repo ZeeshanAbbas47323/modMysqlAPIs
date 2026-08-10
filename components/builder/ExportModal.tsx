@@ -178,7 +178,7 @@ export default function ExportModal() {
                     onClick={() => setFormats((p) => ({ ...p, [f]: !p[f] }))}
                     className={`rounded border px-3 py-1.5 text-xs font-medium uppercase transition-colors ${
                       formats[f]
-                        ? "border-accent bg-accent/15 text-white"
+                        ? "border-accent/70 bg-accent/10 text-accent"
                         : "border-surface-3 text-gray-400 hover:border-gray-500"
                     }`}
                   >
@@ -198,7 +198,7 @@ export default function ExportModal() {
                     type="button"
                     onClick={() => setDpi(d)}
                     className={`px-2.5 py-1.5 text-xs ${
-                      dpi === d ? "bg-accent text-white" : "text-gray-300 hover:bg-surface-3"
+                      dpi === d ? "bg-surface-3 text-accent" : "text-gray-400 hover:bg-surface-2 hover:text-gray-100"
                     }`}
                   >
                     {d}
@@ -215,7 +215,7 @@ export default function ExportModal() {
                   type="checkbox"
                   checked={cropMarks}
                   onChange={(e) => setCropMarks(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#4f8ef7]"
+                  className="h-3.5 w-3.5 accent-accent"
                 />
                 Crop marks
               </label>
@@ -224,7 +224,7 @@ export default function ExportModal() {
                   type="checkbox"
                   checked={includeBleed}
                   onChange={(e) => setIncludeBleed(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#4f8ef7]"
+                  className="h-3.5 w-3.5 accent-accent"
                 />
                 Include 0.125″ bleed
               </label>
@@ -242,7 +242,7 @@ export default function ExportModal() {
                 onClick={() => setIncludeBackground(false)}
                 className={`flex-1 rounded border px-3 py-1.5 text-xs font-medium transition-colors ${
                   !includeBackground
-                    ? "border-accent bg-accent/15 text-white"
+                    ? "border-accent/70 bg-accent/10 text-accent"
                     : "border-surface-3 text-gray-400 hover:border-gray-500"
                 }`}
               >
@@ -254,7 +254,7 @@ export default function ExportModal() {
                 onClick={() => setIncludeBackground(true)}
                 className={`flex-1 rounded border px-3 py-1.5 text-xs font-medium transition-colors ${
                   includeBackground
-                    ? "border-accent bg-accent/15 text-white"
+                    ? "border-accent/70 bg-accent/10 text-accent"
                     : "border-surface-3 text-gray-400 hover:border-gray-500"
                 }`}
               >
@@ -407,7 +407,7 @@ export default function ExportModal() {
             type="button"
             disabled={hasErrors || !anyFormat || running}
             onClick={startExport}
-            className="rounded bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded bg-accent px-4 py-1.5 text-sm font-semibold text-black transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             Export
           </button>

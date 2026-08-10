@@ -119,6 +119,13 @@ already gave us is the worst thing a reset could do.
 Deliberately not the customer's own session — an admin nudging artwork must not
 change the order the customer is being charged for.
 
+The route also **copies the S3 objects** into the new session's prefix. That is
+not cosmetic: the builder's autosave derives each asset key from the session id
+(`gang-sheets/{session}/assets/{id}`), so a copy holding the original session's
+keys has them rewritten on first save to paths that hold nothing — and every
+image silently breaks. Keep that invariant: a session owns the objects under its
+own prefix.
+
 ### Edit a placed order
 `cartItem.editUrl` (returned once, on the finalize that creates the order) →
 `/edit/{orderId}?t=…` → exchanges the edit token for a fresh session token →
@@ -129,7 +136,7 @@ with the same `orderId` **updates** the cart line and bumps `revision`.
 
 ## 5. Test suites — run these after any change
 
-All three need MySQL + S3 reachable and write real rows. Point at development
+All four need MySQL + S3 reachable and write real rows. Point at development
 infrastructure, never production.
 
 ```bash
@@ -143,9 +150,13 @@ npx next start -p 3101
 GS_BASE_URL=http://localhost:3101 node tests/api-suite.mjs   # 149 assertions
 GS_BASE_URL=http://localhost:3101 node tests/gallery.mjs     #  15 assertions
 GS_BASE_URL=http://localhost:3101 node tests/edit-flow.mjs   #  26 assertions
+GS_BASE_URL=http://localhost:3101 node tests/admin-edit.mjs  #  10 assertions
 ```
 
-**Expected: 190 passed, 0 failed.**
+**Expected: 200 passed, 0 failed.**
+
+`admin-edit.mjs` reads `.env` and mints its own admin cookie from `AUTH_SECRET`,
+so it must be run from the repo root (it imports `mysql2` and `jose`).
 
 > `window.__builder` is dev-only. To exercise store behaviour against a
 > production build, seed `localStorage['gangsheet-project-v1']` and reload —
@@ -218,14 +229,19 @@ git pull && npm ci && npm run build && pm2 reload gangsheet
 | `lib/server/api/calc.ts` | Bridge to the builder's calculation modules |
 | `lib/server/api/products.ts` | Product loading + `priceBuild()` |
 | `lib/server/api/sessionStore.ts` | Session persistence, auth, revisions |
-| `app/api/v1/gang-sheet/**` | Public API (19 routes) |
-| `app/api/v1/admin/products/**` | Admin CRUD |
+| `app/api/v1/gang-sheet/**` | Public API |
+| `app/api/v1/admin/products/**` | Admin product CRUD |
+| `app/api/v1/admin/exports/[orderId]/edit/` | Admin copy of a customer's sheet |
+| `app/api/v1/gang-sheet/cart-items/[orderId]/edit/` | Re-open a placed order |
+| `app/edit/[orderId]/page.tsx` | Landing page for `editUrl` |
+| `lib/server/api/origin.ts` | Public origin behind a proxy — see §6 |
 | `components/admin/ProductsPanel.tsx` | Admin UI |
 | `components/builder/AddToCartModal.tsx` | API-mode replacement for ExportModal |
 | `hooks/useGangSheetSession.ts` | Load + autosave against the API |
 | `hooks/useDesignLibrary.ts` | Past-designs gallery |
 | `public/test/gangsheet-test.html` | Manual test page |
 | `postman/` | 38-request collection + environments |
+| `tests/` | 4 suites, 200 assertions (see §5) |
 
 ### Docs
 `docs/README.md` (index) · `FRONTEND-INTEGRATION.md` · `API-gang-sheet.md` ·

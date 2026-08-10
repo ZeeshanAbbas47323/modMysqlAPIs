@@ -290,7 +290,7 @@ export default function PlacementModal() {
                     >
                       <span
                         className={`flex h-4 w-4 items-center justify-center rounded border ${
-                          row.aspectLocked ? "border-accent bg-accent text-white" : "border-surface-3"
+                          row.aspectLocked ? "border-accent bg-accent text-black" : "border-surface-3 bg-surface-2"
                         }`}
                       >
                         {row.aspectLocked && (
@@ -444,7 +444,7 @@ export default function PlacementModal() {
               type="button"
               disabled={busy}
               onClick={() => void confirm("place")}
-              className="rounded bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+              className="rounded bg-accent px-4 py-1.5 text-sm font-semibold text-black transition-colors hover:bg-accent-hover disabled:opacity-40"
             >
               {busy ? "Placing…" : "Place on sheet"}
             </button>

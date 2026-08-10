@@ -290,7 +290,7 @@ export default function CropModal({ asset, onClose }: Props) {
             step={0.1}
             value={zoom}
             onChange={(e) => setZoomAround(parseFloat(e.target.value))}
-            className="flex-1 accent-[#4f8ef7]"
+            className="flex-1 accent-accent"
             aria-label="Zoom"
           />
           <button
@@ -330,7 +330,7 @@ export default function CropModal({ asset, onClose }: Props) {
             <button
               type="button"
               onClick={apply}
-              className="rounded bg-accent px-4 py-1.5 text-sm font-semibold text-white hover:bg-accent-hover"
+              className="rounded bg-accent px-4 py-1.5 text-sm font-semibold text-black hover:bg-accent-hover"
             >
               Apply crop
             </button>

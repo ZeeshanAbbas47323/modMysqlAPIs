@@ -17,7 +17,7 @@ export default function Home() {
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Link
           href="/builder"
-          className="rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
+          className="rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-black transition-colors hover:bg-accent-hover"
         >
           Open the builder
         </Link>

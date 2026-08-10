@@ -43,7 +43,7 @@ export default function Ruler({ orientation }: Props) {
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = "#15181d";
+      ctx.fillStyle = "#0b0b0b";
       ctx.fillRect(
         0,
         0,
@@ -60,7 +60,7 @@ export default function Ruler({ orientation }: Props) {
       // sheet extent band
       const bandStart = panOffset;
       const bandLen = sheetLenUnits * pxPerUnit;
-      ctx.fillStyle = "#222731";
+      ctx.fillStyle = "#242424";
       if (horizontal) ctx.fillRect(bandStart, 0, bandLen, RULER_THICKNESS);
       else ctx.fillRect(0, bandStart, RULER_THICKNESS, bandLen);
 
@@ -72,8 +72,8 @@ export default function Ruler({ orientation }: Props) {
       const startUnits = -panOffset / pxPerUnit;
       const endUnits = startUnits + length / pxPerUnit;
 
-      ctx.strokeStyle = "#4b5563";
-      ctx.fillStyle = "#9ca3af";
+      ctx.strokeStyle = "#4d4d4d";
+      ctx.fillStyle = "#909090";
       ctx.font = "10px Inter, system-ui, sans-serif";
       ctx.textBaseline = "top";
 

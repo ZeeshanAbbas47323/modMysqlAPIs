@@ -33,7 +33,7 @@ function ToolButton({
       title={title}
       aria-label={title}
       className={`flex h-8 min-w-8 items-center justify-center gap-1 rounded px-1.5 text-sm transition-colors
-        ${active ? "bg-accent text-white" : "text-gray-300 hover:bg-surface-3"}
+        ${active ? "bg-surface-3 text-accent" : "text-gray-400 hover:bg-surface-2 hover:text-gray-100"}
         disabled:cursor-not-allowed disabled:opacity-35`}
     >
       {children}
@@ -275,7 +275,7 @@ export default function Toolbar() {
             title={`Signed in as ${email} — click to sign out`}
             className="flex h-8 items-center gap-1.5 rounded px-2 text-xs text-gray-300 hover:bg-surface-3"
           >
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[10px] font-bold uppercase text-white">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[10px] font-bold uppercase text-black">
               {email[0]}
             </span>
             <span className="hidden max-w-[120px] truncate sm:inline">{email}</span>
@@ -303,7 +303,7 @@ export default function Toolbar() {
         <button
           type="button"
           onClick={() => setAddToCartOpen(true)}
-          className="ml-1 flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
+          className="ml-1 flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-xs font-semibold text-black transition-colors hover:bg-accent-hover"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>
           {editingOrder ? "Update order" : "Add to Cart"}
@@ -312,7 +312,7 @@ export default function Toolbar() {
         <button
           type="button"
           onClick={() => setShowQualityCheck(true)}
-          className="ml-1 flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
+          className="ml-1 flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-xs font-semibold text-black transition-colors hover:bg-accent-hover"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
           Export

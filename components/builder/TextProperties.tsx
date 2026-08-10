@@ -95,7 +95,7 @@ export default function TextProperties({ element: el }: Props) {
             type="button"
             onClick={() => patch(p)}
             className={`h-7 w-7 shrink-0 rounded border text-xs ${cls} ${
-              active ? "border-accent bg-accent/15 text-white" : "border-surface-3 text-gray-300 hover:border-gray-500"
+              active ? "border-accent/70 bg-accent/10 text-accent" : "border-surface-3 text-gray-300 hover:border-gray-500"
             }`}
           >
             {label}
@@ -113,7 +113,7 @@ export default function TextProperties({ element: el }: Props) {
               onClick={() => patch({ align: a.value })}
               aria-label={`Align ${a.value}`}
               className={`flex h-7 w-7 items-center justify-center ${
-                el.align === a.value ? "bg-accent text-white" : "text-gray-300 hover:bg-surface-3"
+                el.align === a.value ? "bg-surface-3 text-accent" : "text-gray-400 hover:bg-surface-2 hover:text-gray-100"
               }`}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -156,7 +156,7 @@ export default function TextProperties({ element: el }: Props) {
             onPointerDown={beginTransient}
             onPointerUp={endTransient}
             onChange={(e) => patch({ outlineWidth: parseFloat(e.target.value) }, false)}
-            className="w-full accent-[#4f8ef7]"
+            className="w-full accent-accent"
           />
         </label>
         <label className="space-y-1">
@@ -170,7 +170,7 @@ export default function TextProperties({ element: el }: Props) {
             onPointerDown={beginTransient}
             onPointerUp={endTransient}
             onChange={(e) => patch({ letterSpacing: parseFloat(e.target.value) }, false)}
-            className="w-full accent-[#4f8ef7]"
+            className="w-full accent-accent"
           />
         </label>
         <label className="space-y-1">
@@ -184,7 +184,7 @@ export default function TextProperties({ element: el }: Props) {
             onPointerDown={beginTransient}
             onPointerUp={endTransient}
             onChange={(e) => patch({ lineHeight: parseFloat(e.target.value) }, false)}
-            className="w-full accent-[#4f8ef7]"
+            className="w-full accent-accent"
           />
         </label>
       </div>
@@ -215,7 +215,7 @@ export default function TextProperties({ element: el }: Props) {
             addTextCopies(el.id, extra);
             pushToast("success", `Added ${extra} cop${extra === 1 ? "y" : "ies"} of “${el.name}”.`);
           }}
-          className="h-7 shrink-0 rounded bg-accent px-3 text-xs font-semibold text-white hover:bg-accent-hover"
+          className="h-7 shrink-0 rounded bg-accent px-3 text-xs font-semibold text-black hover:bg-accent-hover"
           title="Stamp this many copies of the text onto the sheet"
         >
           Add copies

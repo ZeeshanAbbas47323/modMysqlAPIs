@@ -214,7 +214,7 @@ export default function ProductsPanel() {
         <button
           type="button"
           onClick={startNew}
-          className="mb-2 w-full rounded bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+          className="mb-2 w-full rounded bg-accent px-3 py-2 text-xs font-semibold text-black hover:bg-accent-hover"
         >
           + New product
         </button>
@@ -311,7 +311,7 @@ export default function ProductsPanel() {
                   type="checkbox"
                   checked={draft.active}
                   onChange={(e) => patch({ active: e.target.checked })}
-                  className="h-3.5 w-3.5 accent-[#4f8ef7]"
+                  className="h-3.5 w-3.5 accent-accent"
                 />
                 Active — shown to customers
               </label>
@@ -434,7 +434,7 @@ export default function ProductsPanel() {
                           type="checkbox"
                           checked={s.active}
                           onChange={(e) => patchSize(i, { active: e.target.checked })}
-                          className="h-3.5 w-3.5 accent-[#4f8ef7]"
+                          className="h-3.5 w-3.5 accent-accent"
                         />
                       </td>
                       <td className="py-1.5 text-right">
@@ -540,7 +540,7 @@ export default function ProductsPanel() {
                 type="button"
                 onClick={save}
                 disabled={saving || !draft.name.trim() || !draft.slug.trim()}
-                className="rounded bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-40"
+                className="rounded bg-accent px-4 py-2 text-xs font-semibold text-black hover:bg-accent-hover disabled:opacity-40"
               >
                 {saving ? "Saving…" : "Save product"}
               </button>

@@ -106,7 +106,7 @@ export default function QualityCheckModal() {
               type="checkbox"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#4f8ef7]"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
             />
             <span>
               By checking this box, you confirm that you own or have full rights
@@ -129,7 +129,7 @@ export default function QualityCheckModal() {
             type="button"
             disabled={!agreed}
             onClick={accept}
-            className="rounded bg-accent px-5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded bg-accent px-5 py-1.5 text-sm font-semibold text-black transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             Accept
           </button>

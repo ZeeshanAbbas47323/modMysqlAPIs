@@ -6,7 +6,7 @@ const KIND_STYLES: Record<string, string> = {
   success: "border-emerald-500/40 bg-emerald-950/90 text-emerald-200",
   error: "border-red-500/40 bg-red-950/90 text-red-200",
   warning: "border-amber-500/40 bg-amber-950/90 text-amber-200",
-  info: "border-sky-500/40 bg-sky-950/90 text-sky-200",
+  info: "border-accent/40 bg-surface-1/95 text-accent",
 };
 
 export default function Toasts() {

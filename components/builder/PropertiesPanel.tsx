@@ -34,7 +34,7 @@ function IconButton({
       onClick={onClick}
       disabled={disabled}
       className={`flex h-7 flex-1 items-center justify-center rounded border text-gray-300 transition-colors
-        ${active ? "border-accent bg-accent/15 text-white" : "border-surface-3 hover:border-gray-500"}
+        ${active ? "border-accent/70 bg-accent/10 text-accent" : "border-surface-3 hover:border-gray-500"}
         disabled:cursor-not-allowed disabled:opacity-35`}
     >
       {children}
@@ -263,7 +263,7 @@ export default function PropertiesPanel() {
                 }))
               )
             }
-            className="w-full accent-[#4f8ef7]"
+            className="w-full accent-accent"
           />
         </div>
 

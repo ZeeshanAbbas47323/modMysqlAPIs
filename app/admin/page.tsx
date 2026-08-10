@@ -143,7 +143,7 @@ function AdminLogin({ onSignedIn }: { onSignedIn: (email: string) => void }) {
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+        className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-hover disabled:opacity-50"
       >
         {busy ? "Signing in…" : "Sign in"}
       </button>
@@ -322,7 +322,7 @@ function Dashboard({ email }: { email: string }) {
                             type="button"
                             onClick={() => void download(r)}
                             disabled={!r.storagePath}
-                            className="rounded bg-accent px-2.5 py-1 font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded bg-accent px-2.5 py-1 font-medium text-black hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
                             title={r.storagePath ? "Download files" : "No stored file"}
                           >
                             Download

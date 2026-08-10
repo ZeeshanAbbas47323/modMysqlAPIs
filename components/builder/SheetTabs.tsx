@@ -36,7 +36,7 @@ export default function SheetTabs() {
             title={`${sheet.name} — ${sheet.config.widthIn}" × ${sheet.config.heightIn}"`}
             className={`group flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors ${
               active
-                ? "border-accent bg-accent/15 text-white"
+                ? "border-accent/70 bg-accent/10 text-accent"
                 : "border-surface-3 text-gray-400 hover:border-gray-500 hover:text-gray-200"
             }`}
           >

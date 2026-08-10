@@ -1,15 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { useAutoNest } from "@/hooks/useAutoNest";
 import type {
   ArrangeMode,
-  NestOptions,
   OptimizationMode,
   PlacementOrientation,
 } from "@/lib/nesting/types";
-import { SAFE_ZONE_IN } from "@/lib/presets";
 import { useBuilder } from "@/lib/store";
+import { useNestOptions } from "./NestOptionsContext";
 import NumField from "./NumField";
 
 const MODES: { value: ArrangeMode; label: string; hint: string }[] = [
@@ -31,32 +29,34 @@ const ORIENTATIONS: { value: PlacementOrientation; label: string; hint: string }
   { value: "vertical", label: "Vert", hint: "Force portrait orientation" },
 ];
 
+/**
+ * Auto-nest tuning. Lives inside <AdvancedOptions>; the "Nest all" button and
+ * the overflow warning it produces stay in <PrimaryPanel> so the primary action
+ * is reachable without opening the drawer.
+ */
 export default function NestPanel() {
-  const elementsCount = useBuilder((s) => s.elements.length);
   const selectedCount = useBuilder((s) => s.selectedIds.length);
   const stats = useBuilder((s) => s.nestStats);
-  const showSafeZone = useBuilder((s) => s.sheet.showSafeZone);
 
-  const { nest, extendSheetAndNest, busy } = useAutoNest();
+  const { nest, busy } = useAutoNest();
 
-  const [mode, setMode] = useState<ArrangeMode>("compact");
-  const [optimization, setOptimization] = useState<OptimizationMode>("balanced");
-  const [allowRotation, setAllowRotation] = useState(true);
-  const [orientation, setOrientation] = useState<PlacementOrientation>("smart");
-  const [spacing, setSpacing] = useState(0.125);
-  const [allowScale, setAllowScale] = useState(false);
-  const [minScale, setMinScale] = useState(70);
-
-  const buildOptions = (): NestOptions => ({
+  const {
     mode,
-    optimization: mode === "production" ? "maximum" : optimization,
+    setMode,
+    optimization,
+    setOptimization,
     allowRotation,
+    setAllowRotation,
     orientation,
+    setOrientation,
     spacing,
-    margin: showSafeZone ? SAFE_ZONE_IN : 0,
+    setSpacing,
     allowScale,
-    minScale: minScale / 100,
-  });
+    setAllowScale,
+    minScale,
+    setMinScale,
+    buildOptions,
+  } = useNestOptions();
 
   return (
     <div className="border-b border-surface-3 p-3">
@@ -73,7 +73,7 @@ export default function NestPanel() {
             onClick={() => setMode(m.value)}
             className={`rounded border px-2 py-1.5 text-xs transition-colors ${
               mode === m.value
-                ? "border-accent bg-accent/15 text-white"
+                ? "border-accent/70 bg-accent/10 text-accent"
                 : "border-surface-3 text-gray-300 hover:border-gray-500"
             }`}
           >
@@ -93,8 +93,8 @@ export default function NestPanel() {
                 onClick={() => setOptimization(o.value)}
                 className={`px-2 py-1 text-[11px] ${
                   optimization === o.value
-                    ? "bg-accent text-white"
-                    : "text-gray-300 hover:bg-surface-3"
+                    ? "bg-surface-3 text-accent"
+                    : "text-gray-400 hover:bg-surface-2 hover:text-gray-100"
                 }`}
               >
                 {o.label}
@@ -110,7 +110,7 @@ export default function NestPanel() {
           type="checkbox"
           checked={allowRotation}
           onChange={(e) => setAllowRotation(e.target.checked)}
-          className="h-3.5 w-3.5 accent-[#4f8ef7]"
+          className="h-3.5 w-3.5 accent-accent"
         />
       </label>
 
@@ -135,8 +135,8 @@ export default function NestPanel() {
               onClick={() => setOrientation(o.value)}
               className={`px-2 py-1 text-[11px] ${
                 orientation === o.value
-                  ? "bg-accent text-white"
-                  : "text-gray-300 hover:bg-surface-3"
+                  ? "bg-surface-3 text-accent"
+                  : "text-gray-400 hover:bg-surface-2 hover:text-gray-100"
               } disabled:cursor-not-allowed`}
             >
               {o.label}
@@ -166,7 +166,7 @@ export default function NestPanel() {
           type="checkbox"
           checked={allowScale}
           onChange={(e) => setAllowScale(e.target.checked)}
-          className="h-3.5 w-3.5 accent-[#4f8ef7]"
+          className="h-3.5 w-3.5 accent-accent"
         />
       </label>
       {allowScale && (
@@ -187,25 +187,15 @@ export default function NestPanel() {
         </div>
       )}
 
-      <div className="mt-2 flex gap-1.5">
-        <button
-          type="button"
-          disabled={busy || elementsCount === 0}
-          onClick={() => void nest("all", buildOptions())}
-          className="flex-1 rounded bg-accent px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {busy ? "Nesting…" : "Nest all"}
-        </button>
-        <button
-          type="button"
-          disabled={busy || selectedCount === 0}
-          onClick={() => void nest("selected", buildOptions())}
-          title="Nest only the selected designs around everything else"
-          className="flex-1 rounded border border-surface-3 px-2 py-1.5 text-xs text-gray-300 hover:border-gray-500 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Nest selected
-        </button>
-      </div>
+      <button
+        type="button"
+        disabled={busy || selectedCount === 0}
+        onClick={() => void nest("selected", buildOptions())}
+        title="Nest only the selected designs around everything else"
+        className="mt-2 w-full rounded border border-surface-3 px-2 py-1.5 text-xs text-gray-300 hover:border-gray-500 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Nest selected
+      </button>
 
       {stats && (
         <div className="mt-3 space-y-1 rounded-lg bg-surface-2 p-2.5 text-xs">
@@ -245,36 +235,6 @@ export default function NestPanel() {
               {stats.orientation ? ` · ${stats.orientation}` : ""}
             </span>
             <span className="tabular-nums">{stats.durationMs} ms</span>
-          </div>
-        </div>
-      )}
-
-      {stats && stats.overflow > 0 && (
-        <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-950/40 p-2.5 text-xs text-amber-200">
-          <p className="mb-2 font-medium">
-            {stats.overflow} design{stats.overflow === 1 ? "" : "s"} could not
-            fit. Increase sheet length or allow scaling.
-          </p>
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void extendSheetAndNest(buildOptions())}
-              className="flex-1 rounded bg-amber-500/20 px-2 py-1 font-medium hover:bg-amber-500/30 disabled:opacity-40"
-            >
-              Extend sheet
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setAllowScale(true);
-                void nest("all", { ...buildOptions(), allowScale: true });
-              }}
-              className="flex-1 rounded bg-amber-500/20 px-2 py-1 font-medium hover:bg-amber-500/30 disabled:opacity-40"
-            >
-              Auto scale
-            </button>
           </div>
         </div>
       )}

@@ -199,7 +199,7 @@ export default function AddToCartModal() {
             <button
               type="button"
               onClick={close}
-              className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover"
+              className="w-full rounded bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-hover"
             >
               Continue
             </button>
@@ -284,7 +284,7 @@ export default function AddToCartModal() {
                         disabled={busy}
                         onClick={() => setDpi(d)}
                         className={`px-2.5 py-1.5 text-xs disabled:opacity-50 ${
-                          dpi === d ? "bg-accent text-white" : "text-gray-300 hover:bg-surface-3"
+                          dpi === d ? "bg-surface-3 text-accent" : "text-gray-400 hover:bg-surface-2 hover:text-gray-100"
                         }`}
                       >
                         {d}
@@ -302,7 +302,7 @@ export default function AddToCartModal() {
                     checked={includePdf}
                     disabled={busy}
                     onChange={(e) => setIncludePdf(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-[#4f8ef7]"
+                    className="h-3.5 w-3.5 accent-accent"
                   />
                   Attach a PDF proof
                 </label>
@@ -312,7 +312,7 @@ export default function AddToCartModal() {
                     checked={includeBackground}
                     disabled={busy}
                     onChange={(e) => setIncludeBackground(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-[#4f8ef7]"
+                    className="h-3.5 w-3.5 accent-accent"
                   />
                   Print the background colour
                 </label>
@@ -398,7 +398,7 @@ export default function AddToCartModal() {
                   checked={agreed}
                   disabled={busy}
                   onChange={(e) => setAgreed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#4f8ef7]"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
                 />
                 <span>
                   By checking this box, you confirm that you own or have full
@@ -454,7 +454,7 @@ export default function AddToCartModal() {
                 type="button"
                 disabled={!canSubmit}
                 onClick={submit}
-                className="flex items-center gap-1.5 rounded bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded bg-accent px-4 py-1.5 text-sm font-semibold text-black transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>
                 {busy

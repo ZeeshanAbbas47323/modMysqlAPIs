@@ -176,7 +176,7 @@ export default function LibrarySidebar() {
                     key={item.id}
                     className="group overflow-hidden rounded border border-surface-3 bg-surface-2"
                   >
-                    <div className="relative flex h-20 items-center justify-center bg-[#0d1117]">
+                    <div className="relative flex h-20 items-center justify-center bg-surface-0">
                       {item.url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img

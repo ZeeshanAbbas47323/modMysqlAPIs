@@ -4,6 +4,7 @@ import { useFontPreload } from "@/hooks/useFontPreload";
 import { useGallery } from "@/hooks/useGallery";
 import { useBuilder } from "@/lib/store";
 import AddToCartModal from "./AddToCartModal";
+import AdvancedOptions from "./AdvancedOptions";
 import AuthModal from "./AuthModal";
 import CanvasStage from "./CanvasStage";
 import { GangSheetSessionProvider } from "./GangSheetSessionProvider";
@@ -14,7 +15,9 @@ import ExportQueue from "./ExportQueue";
 import FooterSummary from "./FooterSummary";
 import LibrarySidebar from "./LibrarySidebar";
 import NestPanel from "./NestPanel";
+import { NestOptionsProvider } from "./NestOptionsContext";
 import PlacementModal from "./PlacementModal";
+import PrimaryPanel from "./PrimaryPanel";
 import PropertiesPanel from "./PropertiesPanel";
 import QualityCheckModal from "./QualityCheckModal";
 import Ruler, { RULER_THICKNESS } from "./Ruler";
@@ -81,12 +84,21 @@ function BuilderLayout() {
           <FooterSummary />
         </div>
 
-        <aside className="w-72 shrink-0 overflow-y-auto border-l border-surface-3 bg-surface-1">
-          {hasSelection && <PropertiesPanel />}
-          <SheetInfoPanel />
-          <NestPanel />
-          <SheetConfigPanel />
-        </aside>
+        {/* Right sidebar: the two decisions every customer makes (how long a
+            sheet, then nest it) stay visible. Every other control sits behind
+            "Advanced options". PropertiesPanel is exempt — it is contextual
+            editing for the current selection, not a setting. */}
+        <NestOptionsProvider>
+          <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-surface-3 bg-surface-1">
+            {hasSelection && <PropertiesPanel />}
+            <PrimaryPanel />
+            <AdvancedOptions>
+              <SheetInfoPanel />
+              <NestPanel />
+              <SheetConfigPanel />
+            </AdvancedOptions>
+          </aside>
+        </NestOptionsProvider>
       </div>
 
       <Toasts />

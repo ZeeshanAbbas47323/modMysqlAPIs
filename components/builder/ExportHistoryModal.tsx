@@ -101,7 +101,7 @@ export default function ExportHistoryModal() {
               <button
                 type="button"
                 onClick={() => setShowAuthModal(true)}
-                className="shrink-0 rounded bg-accent px-3 py-1.5 font-medium text-white hover:bg-accent-hover"
+                className="shrink-0 rounded bg-accent px-3 py-1.5 font-medium text-black hover:bg-accent-hover"
               >
                 Sign in
               </button>
@@ -160,7 +160,7 @@ export default function ExportHistoryModal() {
                       <button
                         type="button"
                         onClick={() => void reDownload(r)}
-                        className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover"
+                        className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-semibold text-black hover:bg-accent-hover"
                       >
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
                         Re-download

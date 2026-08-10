@@ -29,7 +29,7 @@ interface Spec {
 const METHODS = ["get", "post", "patch", "put", "delete"] as const;
 
 const METHOD_COLOR: Record<string, string> = {
-  get: "bg-sky-500/15 text-sky-300 border-sky-500/40",
+  get: "bg-accent/15 text-accent border-accent/40",
   post: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
   patch: "bg-amber-500/15 text-amber-300 border-amber-500/40",
   put: "bg-amber-500/15 text-amber-300 border-amber-500/40",

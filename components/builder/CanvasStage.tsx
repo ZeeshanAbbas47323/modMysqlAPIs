@@ -770,7 +770,7 @@ export default function CanvasStage() {
             shadowColor="black"
             shadowBlur={px(24)}
             shadowOpacity={0.45}
-            stroke="#3a4150"
+            stroke="#242424"
             strokeWidth={px(1)}
           />
           {sheet.snapToGrid && (
@@ -899,7 +899,7 @@ export default function CanvasStage() {
               width={selRect.width}
               height={selRect.height}
               fill="rgba(79, 142, 247, 0.12)"
-              stroke="#4f8ef7"
+              stroke="#C2E105"
               strokeWidth={px(1)}
             />
           )}
@@ -912,9 +912,9 @@ export default function CanvasStage() {
             rotationSnapTolerance={5}
             anchorSize={9}
             anchorCornerRadius={2}
-            anchorStroke="#4f8ef7"
+            anchorStroke="#C2E105"
             anchorFill="#ffffff"
-            borderStroke="#4f8ef7"
+            borderStroke="#C2E105"
             ignoreStroke
             boundBoxFunc={(oldBox, newBox) => {
               const minPx = MIN_ELEMENT_IN * scale;
@@ -939,7 +939,7 @@ export default function CanvasStage() {
       {/* live size readout */}
       {sizeLabel && (
         <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 translate-y-2 rounded bg-accent px-2 py-0.5 text-xs font-medium text-white shadow"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 translate-y-2 rounded bg-accent px-2 py-0.5 text-xs font-medium text-black shadow"
           style={{ left: sizeLabel.x, top: sizeLabel.y }}
         >
           {sizeLabel.text}
