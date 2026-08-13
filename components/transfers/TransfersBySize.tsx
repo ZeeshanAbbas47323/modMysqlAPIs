@@ -728,7 +728,8 @@ export default function TransfersBySize() {
             )}
             <div className="min-w-0 flex-1 text-xs">
               <p className="truncate font-medium text-gray-200">{item.image.name}</p>
-              <p className="text-gray-500">{item.widthIn}" × {item.heightIn}" · qty {item.qty}</p>
+              {/* <p className="text-gray-500">{item.widthIn} " × {item.heightIn}" · qty {item.qty}</p> */}
+              <p className="text-gray-500">{item.widthIn}&quot; × {item.heightIn}&quot; · qty {item.qty}</p>
               <p className="text-accent">${fmt(item.totalPrice)}</p>
             </div>
             <button
@@ -769,7 +770,7 @@ export default function TransfersBySize() {
           <h2 className="mb-4 font-semibold text-white">Artwork Guidelines</h2>
           <ul className="space-y-2 text-sm text-gray-300">
             <li>✔ Upload a 300 DPI PNG with transparent background for best results</li>
-            <li>✔ Minimum recommended resolution for {widthIn}" × {heightIn}" at 300 DPI:
+            <li>✔ Minimum recommended resolution for {widthIn}&quot; × {heightIn}&quot; at 300 DPI:
               <span className="ml-1 font-mono text-accent">{minPxW} × {minPxH} px</span>
             </li>
             <li>✔ Avoid thin lines under 1 pt — they may not print cleanly</li>
