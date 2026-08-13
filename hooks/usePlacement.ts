@@ -3,55 +3,95 @@
 import { useCallback, useState } from "react";
 import { uid } from "@/lib/id";
 import { nestInWorker } from "@/lib/nesting/client";
+import { packItemsIntoSheets } from "@/lib/nesting/sheets";
 import type {
   NestItem,
   NestOptions,
   NestPlacement,
   ObstacleRect,
 } from "@/lib/nesting/types";
-import {
-  MAX_SHEET_IN,
-  SHEET_WIDTH_IN,
-  smallestHeightFor,
-} from "@/lib/presets";
+import { SAFE_ZONE_IN, SHEET_HEIGHTS } from "@/lib/presets";
 import { useBuilder, type SheetBuild } from "@/lib/store";
 import type { CanvasElement, ImageElement, PlacementSpec } from "@/lib/types";
 import { elementAABB } from "@/lib/units";
 
 const PLACE_SPACING_IN = 0.125;
-/** Safety ceiling so a pathological batch can't spawn unbounded sheets. */
-const MAX_SHEETS = 40;
 
-function nestOptions(margin = 0): NestOptions {
+/**
+ * Nest options for placement.
+ *
+ * These MUST match what the Auto-Nest panel sends for the same sheet, or
+ * "Place on sheet" lays artwork out one way and the customer's first press of
+ * "Nest all" visibly shuffles it. The margin in particular is not cosmetic:
+ * with the safe zone on, Nest all insets everything by SAFE_ZONE_IN and
+ * placement used to ignore it entirely.
+ */
+function nestOptions(): NestOptions {
+  const { sheet } = useBuilder.getState();
   return {
     mode: "compact",
     optimization: "balanced",
     allowRotation: true,
     orientation: "smart",
     spacing: PLACE_SPACING_IN,
-    margin,
+    margin: sheet.showSafeZone ? SAFE_ZONE_IN : 0,
     allowScale: false,
     minScale: 1,
   };
 }
 
 /**
- * Expand placement specs into one nest item per copy. The item id encodes the
- * spec INDEX (not the asset id) so multiple sizes of the same asset — e.g. a
- * 4"×4" and a 2"×2" duplicate — resolve to the right dimensions on placement.
+ * The height ladder in force — the product's sizes, or the built-in DTF steps.
+ *
+ * Packing used to hardcode the DTF ladder's 300" ceiling. On a 43" sublimation
+ * product (which tops out at 94") that produced a layout 300" deep, which
+ * commitBuild then snapped back to 94" — silently leaving most of the artwork
+ * hanging off the bottom of the sheet.
  */
-function specsToItems(specs: PlacementSpec[]): NestItem[] {
+function ladder(): { heights: readonly number[]; max: number } {
+  const { product } = useBuilder.getState();
+  const heights =
+    product && product.heights.length > 0 ? product.heights : SHEET_HEIGHTS;
+  return { heights, max: heights[heights.length - 1] };
+}
+
+/** Item ids carry their origin so a placement can be mapped back. */
+const specItemId = (index: number) => `s${index}#${uid()}`;
+const elementItemId = (elementId: string) => `e#${elementId}`;
+
+/**
+ * Every rectangle that takes part in one packing run: one item per new copy,
+ * plus one per movable design already on the sheet.
+ *
+ * Existing artwork is packed rather than treated as an immovable obstacle.
+ * That is what makes the sheet count minimal — if the new copies only fit by
+ * re-flowing what is already there, re-flow it, instead of starting a sheet.
+ * Locked designs are excluded by the caller and stay obstacles.
+ */
+function buildItems(
+  specs: PlacementSpec[],
+  movable: CanvasElement[]
+): NestItem[] {
   const items: NestItem[] = [];
   specs.forEach((spec, index) => {
     for (let i = 0; i < spec.quantity; i++) {
       items.push({
-        id: `${index}#${uid()}`,
+        id: specItemId(index),
         w: spec.widthIn,
         h: spec.heightIn,
         hash: `${spec.assetId}|${spec.widthIn.toFixed(3)}x${spec.heightIn.toFixed(3)}`,
       });
     }
   });
+  for (const el of movable) {
+    const box = elementAABB(el);
+    items.push({
+      id: elementItemId(el.id),
+      w: box.width,
+      h: box.height,
+      hash: `${el.type === "image" ? el.assetId : "text:" + el.id}|${box.width.toFixed(3)}x${box.height.toFixed(3)}`,
+    });
+  }
   return items;
 }
 
@@ -60,31 +100,48 @@ function specForPlacement(
   id: string,
   specs: PlacementSpec[]
 ): PlacementSpec | undefined {
-  const index = parseInt(id.split("#")[0], 10);
+  const index = parseInt(id.slice(1).split("#")[0], 10);
   return Number.isFinite(index) ? specs[index] : undefined;
 }
 
-function obstaclesFrom(elements: CanvasElement[]): ObstacleRect[] {
-  return elements
-    .filter((e) => e.visible)
-    .map((e) => {
-      const b = elementAABB(e);
-      return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
-    });
+function obstacleFor(el: CanvasElement): ObstacleRect {
+  const b = elementAABB(el);
+  return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
 }
 
-/** Turn nest placements into image elements, resolving each item's spec. */
+function obstaclesFrom(elements: CanvasElement[]): ObstacleRect[] {
+  return elements.filter((e) => e.visible).map(obstacleFor);
+}
+
+/**
+ * Turn nest placements into canvas elements: a brand-new image for a spec
+ * item, or the existing design moved into its new slot for an element item.
+ * Positioning matches store.applyNestResult so a placement and a "Nest all"
+ * put the same rectangle in the same place.
+ */
 function placementsToElements(
   placements: NestPlacement[],
-  specs: PlacementSpec[]
-): ImageElement[] {
+  specs: PlacementSpec[],
+  movableById: Map<string, CanvasElement>
+): CanvasElement[] {
   const { assets } = useBuilder.getState();
-  const els: ImageElement[] = [];
+  const els: CanvasElement[] = [];
   for (const p of placements) {
+    if (p.id.startsWith("e#")) {
+      const existing = movableById.get(p.id.slice(2));
+      if (!existing) continue;
+      els.push({
+        ...existing,
+        x: p.x + p.w / 2,
+        y: p.y + p.h / 2,
+        rotation: existing.rotation + (p.rotated ? 90 : 0),
+      });
+      continue;
+    }
     const spec = specForPlacement(p.id, specs);
     const asset = spec ? assets.find((a) => a.id === spec.assetId) : undefined;
     if (!spec || !asset) continue;
-    els.push({
+    const el: ImageElement = {
       id: uid(),
       type: "image",
       assetId: spec.assetId,
@@ -99,121 +156,87 @@ function placementsToElements(
       opacity: 1,
       locked: false,
       visible: true,
-    });
+    };
+    els.push(el);
   }
   return els;
 }
 
-interface PackedSheet {
-  heightIn: number;
-  placements: NestPlacement[];
-}
-
 /**
- * Greedy multi-sheet packer. Fills one sheet at a time at the maximum height,
- * spilling overflow onto fresh sheets, until every item is placed (or the
- * sheet ceiling is hit). The first sheet may use a fixed height (Place on
- * Sheet) or auto-size to the smallest fit (Auto Build).
+ * Gather everything that takes part in a packing run across the WHOLE build.
+ *
+ * Placement used to look only at the active sheet, so copies could spill onto
+ * a new sheet while an earlier one still had room. Feeding every sheet in means
+ * allocation is decided once, globally, with the minimum number of sheets.
  */
-async function packIntoSheets(
-  items: NestItem[],
-  opts: { firstHeightFixed?: number; firstObstacles?: ObstacleRect[] }
-): Promise<{ sheets: PackedSheet[]; unplaceable: string[] }> {
-  const out: PackedSheet[] = [];
-  let remaining = items;
-  let first = true;
-
-  while (remaining.length > 0 && out.length < MAX_SHEETS) {
-    const fixed = first ? opts.firstHeightFixed : undefined;
-    const workingHeight = fixed ?? MAX_SHEET_IN;
-    const obstacles = first ? opts.firstObstacles ?? [] : [];
-
-    const res = await nestInWorker({
-      items: remaining,
-      sheetWidth: SHEET_WIDTH_IN,
-      sheetHeight: workingHeight,
-      options: nestOptions(),
-      obstacles,
-    });
-
-    if (res.placements.length === 0) {
-      // nothing fits on a fresh max-height sheet → genuinely unplaceable
-      return { sheets: out, unplaceable: remaining.map((i) => i.id) };
-    }
-
-    // Determine the sheet's final height: fixed, or the smallest size that
-    // holds the packed content (plus any first-sheet obstacles).
-    let usedBottom = 0;
-    for (const p of res.placements) usedBottom = Math.max(usedBottom, p.y + p.h);
-    if (first && opts.firstObstacles) {
-      for (const o of opts.firstObstacles) usedBottom = Math.max(usedBottom, o.bottom);
-    }
-    const heightIn = fixed ?? Math.min(MAX_SHEET_IN, smallestHeightFor(usedBottom));
-
-    out.push({ heightIn, placements: res.placements });
-
-    const overflow = new Set(res.overflowIds);
-    remaining = remaining.filter((i) => overflow.has(i.id));
-    first = false;
-  }
-
-  return { sheets: out, unplaceable: remaining.map((i) => i.id) };
+function buildSnapshot() {
+  const { sheets, product } = useBuilder.getState();
+  const heights =
+    product && product.heights.length > 0 ? product.heights : SHEET_HEIGHTS;
+  return {
+    sheets,
+    heights,
+    sheetWidth: sheets[0].config.widthIn,
+    // Locked and hidden designs never move; they hold their sheet open.
+    pinnedPerSheet: sheets.map((sh) =>
+      sh.elements.filter((e) => e.locked || !e.visible)
+    ),
+    movable: sheets.flatMap((sh) =>
+      sh.elements.filter((e) => !e.locked && e.visible)
+    ),
+  };
 }
 
 export function usePlacement() {
   const [busy, setBusy] = useState(false);
 
   /**
-   * Place copies onto the current sheet, packing around existing artwork.
-   * Overflow spills onto new sheets (each capped at the maximum height).
+   * Place copies into the build.
+   *
+   * New copies AND every movable design already on ANY sheet go into a single
+   * packing run, so the arrangement and the sheet count are decided together.
+   * A new sheet only appears once the open ones are packed to their tallest
+   * allowed size and something still does not fit. Locked and hidden designs
+   * are the exception: they keep their position and are packed around.
    */
-  const placeAssets = useCallback(async (specs: PlacementSpec[]) => {
-    const items = specsToItems(specs);
-    if (items.length === 0) return;
+  const place = async (specs: PlacementSpec[], failure: string) => {
     setBusy(true);
     try {
-      const { elements } = useBuilder.getState();
-      const existing = elements;
+      const snap = buildSnapshot();
+      const items = buildItems(specs, snap.movable);
+      if (items.length === 0) return;
 
-      // UPDATED: fit as much as possible onto ONE sheet by letting the active
-      // sheet grow up to the 300" maximum; only spill the genuine overflow.
-      // (Previously the first sheet was pinned to its current height, which
-      // forced unnecessary extra sheets.)
-      const { sheets, unplaceable } = await packIntoSheets(items, {
-        firstObstacles: obstaclesFrom(existing),
+      const packed = await packItemsIntoSheets({
+        items,
+        sheetWidth: snap.sheetWidth,
+        heights: snap.heights,
+        slots: snap.pinnedPerSheet.map((list) => list.map(obstacleFor)),
+        options: nestOptions(),
       });
 
-      commitPacked(sheets, specs, existing, undefined, unplaceable.length);
+      commitPacked(packed, specs, snap, failure);
     } catch (err) {
-      reportError(err, "Placement failed");
+      reportError(err, failure);
     } finally {
       setBusy(false);
     }
-  }, []);
+  };
+
+  const placeAssets = useCallback(
+    (specs: PlacementSpec[]) => place(specs, "Placement failed"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   /**
    * DripApps-style Auto Build: auto-size sheets to the smallest fit and split
    * into multiple sheets when the batch exceeds the maximum height.
    */
-  const autoBuild = useCallback(async (specs: PlacementSpec[]) => {
-    const items = specsToItems(specs);
-    if (items.length === 0) return;
-    setBusy(true);
-    try {
-      const { elements } = useBuilder.getState();
-      const existing = elements;
-
-      const { sheets, unplaceable } = await packIntoSheets(items, {
-        firstObstacles: obstaclesFrom(existing),
-      });
-
-      commitPacked(sheets, specs, existing, undefined, unplaceable.length);
-    } catch (err) {
-      reportError(err, "Auto Build failed");
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const autoBuild = useCallback(
+    (specs: PlacementSpec[]) => place(specs, "Auto Build failed"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   /** Fill the remaining free space of the current sheet with copies of one design. */
   const autoFill = useCallback(async (elementId: string) => {
@@ -239,7 +262,7 @@ export function usePlacement() {
         quantity: maxCopies,
       };
       const res = await nestInWorker({
-        items: specsToItems([spec]),
+        items: buildItems([spec], []),
         sheetWidth: sheet.widthIn,
         sheetHeight: sheet.heightIn,
         options: { ...nestOptions(), allowRotation: false },
@@ -276,41 +299,58 @@ export function usePlacement() {
 // shared commit + error helpers
 // ---------------------------------------------------------------------------
 function commitPacked(
-  packed: PackedSheet[],
+  packed: Awaited<ReturnType<typeof packItemsIntoSheets>>,
   specs: PlacementSpec[],
-  existing: CanvasElement[],
-  fixedActiveHeight: number | undefined,
-  unplaceableCount: number
+  snap: ReturnType<typeof buildSnapshot>,
+  failure: string
 ) {
   const store = useBuilder.getState();
-  if (packed.length === 0) {
-    store.pushToast("warning", "Nothing could be placed — the designs are larger than a sheet.");
+  if (packed.sheets.length === 0) {
+    store.pushToast(
+      "warning",
+      "Nothing could be placed — the designs are larger than a sheet."
+    );
     return;
   }
 
-  const activeEls = [
-    ...existing,
-    ...placementsToElements(packed[0].placements, specs),
-  ];
-  const activeHeight = fixedActiveHeight ?? packed[0].heightIn;
-  const extra: SheetBuild[] = packed.slice(1).map((s) => ({
-    heightIn: s.heightIn,
-    elements: placementsToElements(s.placements, specs),
-  }));
+  const movableById = new Map(snap.movable.map((e) => [e.id, e]));
+  // A sheet holding pinned artwork has to survive even if nothing packs onto it.
+  const lastPinned = snap.pinnedPerSheet.reduce(
+    (last, list, i) => (list.length > 0 ? i : last),
+    -1
+  );
+  const count = Math.max(packed.sheets.length, lastPinned + 1);
 
-  store.commitBuild(activeEls, activeHeight, extra);
+  const builds: SheetBuild[] = [];
+  for (let i = 0; i < count; i++) {
+    const sheet = packed.sheets[i];
+    const pinned = snap.pinnedPerSheet[i] ?? [];
+    builds.push({
+      heightIn:
+        sheet?.heightIn ?? snap.sheets[i]?.config.heightIn ?? snap.heights[0],
+      elements: [
+        ...pinned,
+        ...(sheet
+          ? placementsToElements(sheet.placements, specs, movableById)
+          : []),
+      ],
+    });
+  }
 
-  const placedCount = packed.reduce((n, s) => n + s.placements.length, 0);
-  const sheetWord = packed.length === 1 ? "sheet" : "sheets";
-  if (unplaceableCount > 0) {
+  store.rebuildSheets(builds);
+
+  const added = specs.reduce((n, sp) => n + sp.quantity, 0);
+  const unplaceable = packed.unplaceable.length;
+  const sheetWord = builds.length === 1 ? "sheet" : "sheets";
+  if (unplaceable > 0) {
     store.pushToast(
       "warning",
-      `Placed ${placedCount} designs across ${packed.length} ${sheetWord}; ${unplaceableCount} could not fit even at ${MAX_SHEET_IN}".`
+      `Placed ${added - unplaceable} of ${added} designs across ${builds.length} ${sheetWord}; ${unplaceable} could not fit even at ${ladder().max}". (${failure === "Auto Build failed" ? "Auto Build" : "Place"})`
     );
   } else {
     store.pushToast(
       "success",
-      `Placed ${placedCount} designs across ${packed.length} ${sheetWord}.`
+      `Placed ${added} designs across ${builds.length} ${sheetWord}.`
     );
   }
 }

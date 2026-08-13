@@ -187,6 +187,11 @@ export interface BuilderState {
     activeHeightIn: number,
     extraSheets: SheetBuild[]
   ) => void;
+  /**
+   * Replace the whole set of sheets in one step — the only way a re-nest can
+   * REDUCE the sheet count. `commitBuild` can add sheets but never drop them.
+   */
+  rebuildSheets: (builds: SheetBuild[]) => void;
 
   // persistence
   loadProject: (sheets: Sheet[], assets: LibraryAsset[]) => void;
@@ -942,6 +947,33 @@ export const useBuilder = create<BuilderState>((set, get) => {
           sheets: all,
           selectedIds: [],
           ...mirror(all, s.activeSheetId),
+        };
+      });
+      get().requestFit();
+    },
+
+    rebuildSheets: (builds) => {
+      if (builds.length === 0) return;
+      commit();
+      set((s) => {
+        const baseConfig = { ...get().sheet };
+        // Reuse the existing sheet at each index so ids, names and per-sheet
+        // config survive; only the surplus tail is dropped.
+        const all = builds.map((b, i) => {
+          const prev = s.sheets[i];
+          const heightIn = snapHeight(s.product, b.heightIn);
+          return prev
+            ? { ...prev, elements: b.elements, config: { ...prev.config, heightIn } }
+            : makeSheet(b.name ?? `Sheet ${i + 1}`, { ...baseConfig, heightIn }, b.elements);
+        });
+        const activeSheetId = all.some((sh) => sh.id === s.activeSheetId)
+          ? s.activeSheetId
+          : all[0].id;
+        return {
+          sheets: all,
+          activeSheetId,
+          selectedIds: [],
+          ...mirror(all, activeSheetId),
         };
       });
       get().requestFit();
