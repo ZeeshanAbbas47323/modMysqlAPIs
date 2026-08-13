@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HomeOpenButton from "@/components/HomeOpenButton";
 
 export default function Home() {
   return (
@@ -15,11 +16,12 @@ export default function Home() {
         print resolution.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
+        <HomeOpenButton />
         <Link
-          href="/builder"
-          className="rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-black transition-colors hover:bg-accent-hover"
+          href="/transfers-by-size"
+          className="rounded-lg border border-surface-3 px-6 py-3 text-sm font-semibold text-gray-200 transition-colors hover:border-gray-500 hover:text-white"
         >
-          Open the builder
+          Transfers by Size
         </Link>
         <Link
           href="/history"
