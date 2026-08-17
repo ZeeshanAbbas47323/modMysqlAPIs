@@ -29,8 +29,8 @@ const PLACE_SPACING_IN = 0.125;
 function nestOptions(): NestOptions {
   const { sheet } = useBuilder.getState();
   return {
-    mode: "compact",
-    optimization: "balanced",
+    mode: "rows",
+    optimization: "maximum",
     allowRotation: true,
     orientation: "smart",
     spacing: PLACE_SPACING_IN,

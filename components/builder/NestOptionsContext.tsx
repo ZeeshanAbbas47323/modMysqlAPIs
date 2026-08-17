@@ -47,8 +47,8 @@ export function NestOptionsProvider({
 }) {
   const showSafeZone = useBuilder((s) => s.sheet.showSafeZone);
 
-  const [mode, setMode] = useState<ArrangeMode>("compact");
-  const [optimization, setOptimization] = useState<OptimizationMode>("balanced");
+  const [mode, setMode] = useState<ArrangeMode>("rows");
+  const [optimization, setOptimization] = useState<OptimizationMode>("maximum");
   const [allowRotation, setAllowRotation] = useState(true);
   const [orientation, setOrientation] = useState<PlacementOrientation>("smart");
   const [spacing, setSpacing] = useState(0.125);
