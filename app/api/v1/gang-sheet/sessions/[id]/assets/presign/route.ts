@@ -41,7 +41,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   if (!isS3Configured()) {
     throw new ApiError(
       "not_configured",
-      "File storage is not configured on this server (AWS_BUCKET_NAME / AWS_REGION)."
+      "File storage is not configured on this server (R2_BUCKET_NAME / R2_ACCOUNT_ID)."
     );
   }
 

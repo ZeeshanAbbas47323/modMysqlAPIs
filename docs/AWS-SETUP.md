@@ -1,5 +1,11 @@
 # AWS S3 setup — Gang Sheet Builder
 
+> **Superseded.** Storage has moved to Cloudflare R2 — see
+> [R2-SETUP.md](./R2-SETUP.md). This document is kept for the existing S3
+> deployment and for the migration; the `AWS_*` env vars are still honoured as
+> a fallback. The concepts below (direct browser uploads, presigned URLs, CORS)
+> apply unchanged to R2, which speaks the same API.
+
 Everything the builder stores as bytes lives in one private S3 bucket: uploaded
 designs, and the rendered print files attached to each order.
 

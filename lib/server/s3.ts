@@ -8,28 +8,64 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-// Private S3 storage for gallery assets + exported files. Credentials come from
-// the default AWS provider chain (the EC2/ECS instance role) — no static keys.
+// Private object storage for gallery assets + exported files.
+//
+// Backed by Cloudflare R2, which speaks the S3 API — so the AWS SDK is still
+// the client, pointed at the R2 endpoint. R2 was chosen over S3 because egress
+// is free: exported gang sheets are hundreds of megabytes each, and on S3 the
+// download bandwidth was the dominant storage cost.
+//
 // Objects are never public; access is always via short-TTL presigned URLs.
+// Legacy AWS_* env vars are still read as a fallback so a half-migrated
+// deployment keeps working.
 
 const PRESIGN_TTL = Number(process.env.S3_PRESIGN_TTL ?? 900); // 15 min
 
 let client: S3Client | null = null;
 
+/** The S3-API endpoint for the account (NOT the public *.r2.dev URL). */
+function endpoint(): string | undefined {
+  const explicit = process.env.R2_ENDPOINT?.trim();
+  // A pub-*.r2.dev address is the public read URL, not the API endpoint —
+  // sending signed requests there fails, so ignore it and derive the real one.
+  if (explicit && !explicit.includes(".r2.dev")) return explicit;
+  const account = process.env.R2_ACCOUNT_ID?.trim();
+  return account
+    ? `https://${account}.r2.cloudflarestorage.com`
+    : undefined;
+}
+
 export function s3(): S3Client {
   if (!client) {
-    client = new S3Client({ region: process.env.AWS_REGION ?? "us-east-1" });
+    const url = endpoint();
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+    client = new S3Client({
+      // R2 has no regions; "auto" is what Cloudflare's own examples use.
+      region: url ? "auto" : (process.env.AWS_REGION ?? "us-east-1"),
+      ...(url ? { endpoint: url, forcePathStyle: true } : {}),
+      // Without explicit keys the SDK falls back to the default provider chain
+      // (an EC2/ECS instance role), which is how the S3 deployment worked.
+      ...(accessKeyId && secretAccessKey
+        ? { credentials: { accessKeyId, secretAccessKey } }
+        : {}),
+      // The SDK now sends CRC checksum headers by default. R2 rejects them on
+      // presigned browser uploads, so keep checksums to where S3 requires them.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    });
   }
   return client;
 }
 
 export function bucket(): string {
-  const b = process.env.AWS_BUCKET_NAME;
-  if (!b) throw new Error("Missing required env var AWS_BUCKET_NAME");
+  const b = process.env.R2_BUCKET_NAME ?? process.env.AWS_BUCKET_NAME;
+  if (!b) throw new Error("Missing required env var R2_BUCKET_NAME");
   return b;
 }
 
 export function isS3Configured(): boolean {
+  if (process.env.R2_BUCKET_NAME) return Boolean(endpoint());
   return Boolean(process.env.AWS_BUCKET_NAME && process.env.AWS_REGION);
 }
 
@@ -37,6 +73,10 @@ export function isS3Configured(): boolean {
  *  actual reads always go through a fresh presigned URL since the bucket is
  *  private. */
 export function publicUrl(key: string): string {
+  const base = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  if (base) return `${base}/${key}`;
+  const url = endpoint();
+  if (url) return `${url.replace(/\/+$/, "")}/${bucket()}/${key}`;
   return `https://${bucket()}.s3.${process.env.AWS_REGION ?? "us-east-1"}.amazonaws.com/${key}`;
 }
 
@@ -62,7 +102,7 @@ export function presignGet(key: string, ttl = PRESIGN_TTL): Promise<string> {
   });
 }
 
-/** Presigned PUT URL — lets the browser upload bytes straight to S3. */
+/** Presigned PUT URL — lets the browser upload bytes straight to storage. */
 export function presignPut(
   key: string,
   contentType: string,
@@ -86,8 +126,10 @@ export async function copyObject(fromKey: string, toKey: string): Promise<void> 
   await s3().send(
     new CopyObjectCommand({
       Bucket: bucket(),
-      // CopySource must include the bucket and be URL-encoded.
-      CopySource: encodeURIComponent(`${bucket()}/${fromKey}`),
+      // CopySource must include the bucket and be URL-encoded. Encoding each
+      // segment (rather than the whole string) keeps the "/" separators intact,
+      // which R2 requires.
+      CopySource: `${bucket()}/${fromKey.split("/").map(encodeURIComponent).join("/")}`,
       Key: toKey,
     })
   );
