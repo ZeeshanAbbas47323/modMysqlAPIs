@@ -22,7 +22,7 @@ export default function SheetTabs() {
   };
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-surface-3 bg-surface-1 px-2">
+    <div className="no-scrollbar flex h-10 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-b border-surface-3 bg-surface-1 px-2 sm:h-9">
       {sheets.map((sheet) => {
         const active = sheet.id === activeSheetId;
         return (
@@ -34,7 +34,7 @@ export default function SheetTabs() {
               setDraft(sheet.name);
             }}
             title={`${sheet.name} — ${sheet.config.widthIn}" × ${sheet.config.heightIn}"`}
-            className={`group flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors ${
+            className={`group flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors sm:h-7 ${
               active
                 ? "border-accent/70 bg-accent/10 text-accent"
                 : "border-surface-3 text-gray-400 hover:border-gray-500 hover:text-gray-200"
@@ -54,7 +54,7 @@ export default function SheetTabs() {
                 className="w-20 rounded border border-accent bg-surface-1 px-1 text-xs text-gray-100 outline-none"
               />
             ) : (
-              <span className="max-w-[120px] truncate">{sheet.name}</span>
+              <span className="max-w-[100px] truncate sm:max-w-[120px]">{sheet.name}</span>
             )}
             <span className="text-[9px] tabular-nums text-gray-500">
               {sheet.config.heightIn}&quot;
@@ -69,7 +69,7 @@ export default function SheetTabs() {
                   }}
                   title="Duplicate sheet"
                   aria-label="Duplicate sheet"
-                  className="rounded p-0.5 text-gray-400 hover:bg-surface-3 hover:text-white"
+                  className="rounded p-1 text-gray-400 hover:bg-surface-3 hover:text-white sm:p-0.5"
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
                 </button>
@@ -82,7 +82,7 @@ export default function SheetTabs() {
                     }}
                     title="Delete sheet"
                     aria-label="Delete sheet"
-                    className="rounded p-0.5 text-gray-400 hover:bg-surface-3 hover:text-red-400"
+                    className="rounded p-1 text-gray-400 hover:bg-surface-3 hover:text-red-400 sm:p-0.5"
                   >
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
                   </button>
@@ -97,7 +97,7 @@ export default function SheetTabs() {
         onClick={addSheet}
         title="New sheet"
         aria-label="New sheet"
-        className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-surface-3 px-2 text-xs text-gray-400 hover:border-accent hover:text-white"
+        className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-dashed border-surface-3 px-2.5 text-xs text-gray-400 hover:border-accent hover:text-white sm:h-7 sm:px-2"
       >
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         New

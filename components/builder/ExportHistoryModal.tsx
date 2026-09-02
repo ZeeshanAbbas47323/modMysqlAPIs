@@ -60,7 +60,7 @@ export default function ExportHistoryModal() {
       aria-label="Export history"
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
+        className="flex max-h-[88dvh] w-full max-w-2xl flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
@@ -168,7 +168,7 @@ export default function ExportHistoryModal() {
                     </div>
 
                     {open && (
-                      <div className="grid grid-cols-2 gap-x-6 gap-y-1 border-t border-surface-3 px-3 py-2.5 text-xs">
+                      <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-surface-3 px-3 py-2.5 text-xs sm:grid-cols-2">
                         <Detail label="Order ID" value={r.orderId || "—"} />
                         <Detail label="Format" value={r.format.toUpperCase()} />
                         <Detail label="Resolution" value={`${r.dpi} DPI`} />

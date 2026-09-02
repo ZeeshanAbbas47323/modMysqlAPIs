@@ -51,17 +51,42 @@ export default function CropModal({ asset, onClose }: Props) {
     startPan: { x: number; y: number };
   } | null>(null);
 
-  // base display size (fit to MAX_DISPLAY at zoom 1), preserving aspect ratio
+  // The 460px box does not fit a phone, so the viewport is measured and the
+  // box shrinks with it. Crop state is stored in 0..1 ratios, so resizing the
+  // preview changes nothing about the crop itself.
+  const [maxDisplay, setMaxDisplay] = useState(MAX_DISPLAY);
+  useEffect(() => {
+    const measure = () =>
+      setMaxDisplay(
+        Math.max(
+          200,
+          Math.min(
+            MAX_DISPLAY,
+            window.innerWidth - 72,
+            window.innerHeight - 260
+          )
+        )
+      );
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("orientationchange", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("orientationchange", measure);
+    };
+  }, []);
+
+  // base display size (fit to maxDisplay at zoom 1), preserving aspect ratio
   const display = useMemo(() => {
     const ratio = asset.naturalWidth / asset.naturalHeight;
-    let w = MAX_DISPLAY;
-    let h = MAX_DISPLAY / ratio;
-    if (h > MAX_DISPLAY) {
-      h = MAX_DISPLAY;
-      w = MAX_DISPLAY * ratio;
+    let w = maxDisplay;
+    let h = maxDisplay / ratio;
+    if (h > maxDisplay) {
+      h = maxDisplay;
+      w = maxDisplay * ratio;
     }
     return { w: Math.round(w), h: Math.round(h) };
-  }, [asset.naturalWidth, asset.naturalHeight]);
+  }, [asset.naturalWidth, asset.naturalHeight, maxDisplay]);
 
   const imgW = display.w * zoom;
   const imgH = display.h * zoom;
@@ -206,14 +231,14 @@ export default function CropModal({ asset, onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Crop image"
     >
       <div
-        className="rounded-xl border border-surface-3 bg-surface-1 p-5 shadow-2xl"
+        className="max-h-[92dvh] w-full max-w-fit overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 p-4 shadow-2xl sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">

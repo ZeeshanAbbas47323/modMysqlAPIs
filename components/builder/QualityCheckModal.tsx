@@ -56,7 +56,7 @@ export default function QualityCheckModal() {
       aria-label="Quality check"
     >
       <div
-        className="w-full max-w-md rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">

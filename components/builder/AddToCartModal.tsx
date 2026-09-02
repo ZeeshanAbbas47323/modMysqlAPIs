@@ -160,7 +160,7 @@ export default function AddToCartModal() {
       aria-label="Add gang sheet to cart"
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
@@ -206,7 +206,7 @@ export default function AddToCartModal() {
           </div>
         ) : (
           <>
-            <div className="max-h-[65vh] space-y-4 overflow-y-auto p-5">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
               {/* name */}
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-400">

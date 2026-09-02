@@ -126,7 +126,7 @@ export default function ExportModal() {
       aria-label="Export gang sheet"
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
@@ -143,7 +143,7 @@ export default function ExportModal() {
           </button>
         </div>
 
-        <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           {/* NEW: mandatory sheet name */}
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-400">
@@ -268,7 +268,7 @@ export default function ExportModal() {
           </div>
 
           {/* summary — aggregated across all sheets */}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg bg-surface-2 p-3 text-xs">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-lg bg-surface-2 p-3 text-xs sm:grid-cols-2">
             <div className="flex justify-between">
               <span className="text-gray-400">Sheets</span>
               <span className="text-gray-100 tabular-nums">

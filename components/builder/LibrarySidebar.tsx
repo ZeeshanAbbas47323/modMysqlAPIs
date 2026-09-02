@@ -46,7 +46,7 @@ export default function LibrarySidebar() {
   };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-surface-3 bg-surface-1">
+    <aside className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-surface-1 lg:border-r lg:border-surface-3">
       <div className="border-b border-surface-3 p-3">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           Text

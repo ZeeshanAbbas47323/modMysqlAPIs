@@ -34,7 +34,7 @@ export default function ShortcutsModal() {
       aria-label="Keyboard shortcuts"
     >
       <div
-        className="w-full max-w-md rounded-xl border border-surface-3 bg-surface-1 p-5 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 p-4 shadow-2xl sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">

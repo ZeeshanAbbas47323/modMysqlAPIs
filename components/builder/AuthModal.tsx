@@ -58,7 +58,7 @@ export default function AuthModal() {
       aria-label="Sign in"
     >
       <div
-        className="w-full max-w-sm rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">

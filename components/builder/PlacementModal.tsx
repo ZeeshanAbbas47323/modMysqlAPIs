@@ -179,7 +179,7 @@ export default function PlacementModal() {
       aria-label="Set size and quantity"
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
+        className="flex max-h-[88dvh] w-full max-w-2xl flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
