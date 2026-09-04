@@ -447,6 +447,23 @@ server {
         proxy_cache_bypass $http_upgrade;
     }
 
+    # Uploads and downloads stream through the app now that storage is Bunny
+    # (no presigned URLs), so this path must not be buffered or size-capped.
+    location /api/storage/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        client_max_body_size 0;          # a 300 DPI sheet can exceed 200 MB
+        proxy_request_buffering off;     # stream, do not spool to disk first
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+
     # Immutable build assets.
     location /_next/static/ {
         proxy_pass http://127.0.0.1:3000;
@@ -642,7 +659,7 @@ connection, not just that the process is alive.
 | "Could not verify the uploaded print files" | IAM role missing `s3:ListBucket` (§2) |
 | iframe blank on modfirst.com | `ALLOWED_ORIGINS` missing the store origin; check the CSP header (§8) |
 | Logins do not persist | Cookie is `Secure` but the site is served over HTTP — finish TLS setup |
-| 413 on upload | Raise `client_max_body_size` in nginx (§7) |
+| 413 on upload | Raise `client_max_body_size` in nginx (§7); `/api/storage/` needs `0` |
 | 504 on Add to Cart | Raise `proxy_read_timeout` in nginx (§7) |
 | Build killed | Out of memory — add swap (§3) or use a larger instance |
 | Rate limits trip too early | `X-Forwarded-For` not forwarded; check the nginx `proxy_set_header` lines |

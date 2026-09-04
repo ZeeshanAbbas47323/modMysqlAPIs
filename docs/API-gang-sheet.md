@@ -26,7 +26,7 @@ belongs in the module above, never in the bridge or a route.
 
 **Rasterisation stays in the browser.** `lib/export/{render,png,pdf}.ts` need a
 canvas, so the builder renders PNG/PDF exactly as it always has, uploads the
-files straight to S3 with a presigned URL, and passes the keys to `/finalize`.
+files to a short-lived signed URL, and passes the keys to `/finalize`.
 
 ---
 

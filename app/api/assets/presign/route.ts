@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/server/auth";
 import { json } from "@/lib/server/http";
-import { presignPut } from "@/lib/server/s3";
+import { presignPut } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,8 +12,9 @@ const EXT: Record<string, string> = {
   "image/svg+xml": "svg",
 };
 
-// POST: hand the browser a presigned PUT URL so it can upload bytes straight to
-// S3 (never through the app server). The key is always under the user's prefix.
+// POST: hand the browser a signed PUT URL for its bytes. Bunny has no presigned
+// uploads, so the URL points at /api/storage, which streams through to storage.
+// The key is always under the user's prefix.
 // When an `assetId` is given (gallery re-saves after crop/bg-removal/etc.), the
 // key is deterministic so the new bytes overwrite the old object instead of
 // leaking an orphaned one.

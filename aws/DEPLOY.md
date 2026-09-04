@@ -15,29 +15,21 @@ UPDATE gangsheet.users SET role = 'admin' WHERE email = 'you@example.com';
 Or list their email in `ADMIN_EMAILS` (see below) to grant admin access
 immediately, without touching the database.
 
-## 2. Storage bucket — Cloudflare R2
-Full instructions: [docs/R2-SETUP.md](../docs/R2-SETUP.md). Create a private R2
-bucket and an "Object Read & Write" API token scoped to it.
+## 2. Storage — Bunny Edge Storage
+Full instructions: [docs/BUNNY-SETUP.md](../docs/BUNNY-SETUP.md). Create a
+Storage Zone, connect a Pull Zone, and copy the zone's FTP & API password.
 
-`aws/iam-policy.json` applies only to the legacy S3 bucket; R2 uses its own
-scoped API tokens instead of IAM policies.
-
-### CORS (required — uploads break without it)
-Set in the Cloudflare dashboard (R2 → bucket → Settings → CORS policy) using
-`aws/r2-cors.json`. `AllowedOrigins` must list every domain the builder is
-served from.
+No bucket policy and no CORS configuration: Bunny has no presigned URLs, so
+uploads and downloads go through this app's signed `/api/storage` proxy on our
+own origin. The nginx block for that path (see docs/EC2-DEPLOYMENT.md §7) is
+required — without it large uploads fail with 413.
 
 ## 3. Environment (see .env.example)
 ```
-R2_ACCOUNT_ID=...
-R2_BUCKET_NAME=...
-R2_ACCESS_KEY_ID=...
-R2_SECRET_ACCESS_KEY=...
-# legacy S3 fallback, still honoured while migrating:
-# AWS_REGION=us-east-1
-# AWS_BUCKET_NAME=YOUR_BUCKET_NAME
-# AWS_ACCESS_KEY_ID=...          # omit if using an instance role
-# AWS_SECRET_ACCESS_KEY=...      # omit if using an instance role
+BUNNY_STORAGE_ZONE=...
+BUNNY_STORAGE_ACCESS_KEY=...
+BUNNY_CDN_URL=https://storage.example.com
+PUBLIC_ORIGIN=https://builder.example.com   # signed URLs are built from this
 
 DB_HOST=your-mysql-host
 DB_PORT=3306
@@ -45,7 +37,7 @@ DB_USER=gangsheet_app
 DB_PASSWORD=...
 DB_NAME=gangsheet
 
-AUTH_SECRET=<64+ random hex>     # already generated into .env.local
+AUTH_SECRET=<64+ random hex>     # signs sessions AND storage URLs
 ADMIN_EMAILS=you@example.com
 ```
 

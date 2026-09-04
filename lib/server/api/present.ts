@@ -1,4 +1,4 @@
-import { presignGet, isS3Configured } from "@/lib/server/s3";
+import { presignGet, isStorageConfigured } from "@/lib/server/storage";
 import { computeSessionPricing, computeStats, computeValidation } from "./calc";
 import { allowedHeights, resolveProduct } from "./products";
 import type { GangSheetSession } from "./sessionStore";
@@ -16,7 +16,7 @@ export interface PresentOptions {
 /**
  * Assets on the wire carry a `url`, not the S3 key alone — the bucket is
  * private, so the browser needs a presigned GET to draw the image. TTL is
- * whatever S3_PRESIGN_TTL says (15 min by default), and clients are expected to
+ * whatever STORAGE_URL_TTL says (15 min by default), and clients are expected to
  * re-fetch the session when a URL goes stale.
  */
 async function presentAssets(session: GangSheetSession, withUrls: boolean) {
@@ -35,7 +35,7 @@ async function presentAssets(session: GangSheetSession, withUrls: boolean) {
       textRemoved: a.textRemoved,
       createdAt: a.createdAt,
       url:
-        withUrls && isS3Configured()
+        withUrls && isStorageConfigured()
           ? await presignGet(a.s3Key).catch(() => null)
           : null,
     }))

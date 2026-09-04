@@ -180,7 +180,7 @@ shows **Export**, 22.5" × 36", and localStorage persistence.
 # Core
 PUBLIC_ORIGIN=https://builder.modfirst.com   # see the note below — set this
 DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME
-AWS_REGION / AWS_BUCKET_NAME
+BUNNY_STORAGE_ZONE / BUNNY_STORAGE_ACCESS_KEY / BUNNY_CDN_URL
 AUTH_SECRET
 ADMIN_EMAILS=you@modfirst.com
 
@@ -197,11 +197,13 @@ server's own loopback. `lib/server/api/origin.ts` falls back to
 `X-Forwarded-Proto`/`Host`, but **set `PUBLIC_ORIGIN` in production** and stop
 depending on the proxy being configured correctly.
 
-### S3 CORS — the classic failure
-The browser uploads straight to S3, so the bucket must allow `GET` + `PUT` from
-**the builder's own origin** (`https://builder.modfirst.com`), *not*
-modfirst.com's. Missing it → uploads fail with an opaque network error after the
-sheet renders. `docs/AWS-SETUP.md §3`.
+### Storage uploads — nginx, not CORS
+Storage is Bunny Edge Storage, which has no presigned URLs: the browser PUTs to
+a signed `/api/storage/...` URL on **our own origin**, and the app streams the
+bytes on to Bunny. So there is no bucket CORS policy to get wrong any more —
+but nginx is now on the upload path and needs `client_max_body_size 0` plus
+`proxy_request_buffering off` for that location, or large uploads 413.
+`docs/BUNNY-SETUP.md §4`.
 
 ---
 

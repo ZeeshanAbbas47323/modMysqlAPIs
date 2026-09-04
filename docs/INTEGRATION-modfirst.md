@@ -79,38 +79,24 @@ On the **modfirst.com** host: the same `STORE_HANDOFF_SECRET` and
 > (`next.config.mjs`). An origin missing from that list cannot frame the builder
 > at all — this is the first thing to check if the iframe renders blank.
 
-### 3. S3 bucket CORS — required
+### 3. Storage — nothing to configure
 
-Designs and rendered print files go **straight from the browser to S3** via
-presigned PUT (the app server never proxies image bytes). That is a cross-origin
-request, so the bucket must allow it. Without this, Add to Cart renders the sheet
-and then fails at the upload step with an opaque network error.
+Designs and rendered print files are uploaded with a `PUT` to a short-lived
+signed URL, exactly as before. What changed with the move to Bunny Edge Storage
+is where that URL points: at the **builder's own origin**
+(`/api/storage/...`), which streams the bytes on to storage.
 
-Apply to the bucket in `AWS_BUCKET_NAME`:
+There is therefore **no bucket CORS policy to set** any more. Cross-origin
+uploads are governed by `ALLOWED_ORIGINS`, the same allowlist that controls the
+iframe embed and the `/api/v1` calls — so if the embed works, uploads work.
 
-```json
-[
-  {
-    "AllowedOrigins": [
-      "https://builder.modfirst.com"
-    ],
-    "AllowedMethods": ["GET", "PUT"],
-    "AllowedHeaders": ["*"],
-    "ExposeHeaders": ["ETag"],
-    "MaxAgeSeconds": 3000
-  }
-]
-```
+Two things to keep in mind:
 
-```bash
-aws s3api put-bucket-cors --bucket "$AWS_BUCKET_NAME" \
-  --cors-configuration file://s3-cors.json
-```
-
-`AllowedOrigins` is the origin the **builder** is served from — not
-modfirst.com. The PUT is issued by the page inside the iframe. For local
-development add `http://localhost:3000` (and whatever port you run the builder
-on) to the list.
+- `PUBLIC_ORIGIN` must be set on the builder, or the `url` returned by the
+  presign endpoints comes back relative and is unusable from your side.
+- The `Content-Type` you send with the `PUT` must match the `contentType` you
+  declared when presigning; it is covered by the signature. This is the same
+  rule presigned S3 uploads enforced.
 
 > This requirement is not new to the API layer: the existing gallery and export
 > uploads (`lib/gallery.ts`, `lib/exportStorage.ts`) already PUT from the
@@ -414,11 +400,9 @@ Cart** → the `CART ITEM` payload appears in the console.
 > and its secret never reach a browser. The inline version above is for local
 > testing only.
 
-To complete an actual **Add to Cart** locally, the bucket's CORS
-`AllowedOrigins` must include the builder's own origin
-(`http://localhost:3000`, or whichever port you run it on) — see step 3 of
-Setup. Everything up to the upload works without it; the upload itself does not,
-and the error message will name the blocked origin.
+**Add to Cart** works locally with no storage-side setup — uploads go to the
+builder's own `/api/storage` route. Only the Bunny env vars need to be present;
+see [BUNNY-SETUP.md](./BUNNY-SETUP.md).
 
 ### 5. Verify the invariants
 
@@ -446,7 +430,7 @@ inert without `?session=&token=`:
 | Toolbar action | **Export** → Quality Check → Export modal | **Add to Cart** → AddToCartModal |
 | Persistence | localStorage (`usePersistence`) | MySQL (`useGangSheetSession`) |
 | Asset library | account gallery via `useGallery` | session assets from the API |
-| Output | file download | S3 upload + cart item |
+| Output | file download | storage upload + cart item |
 
 Both paths call the same `exportPng()` / `exportPdf()` with the same
 `ExportContext`, so the produced files are byte-identical.
@@ -492,7 +476,7 @@ Finalized sessions are kept — `gang_sheet_cart_items` references them.
 | Symptom | Cause |
 |---|---|
 | iframe renders blank / refused to connect | The storefront origin is missing from `ALLOWED_ORIGINS`, so `frame-ancestors` blocks it. |
-| "Could not upload … to storage" after rendering | The builder's own origin is missing from the bucket's CORS `AllowedOrigins`. |
+| "Could not upload … to storage" after rendering | Storage env not set on the builder (`/api/health/db` → `storageConfigured`), or the `PUT` used a different `Content-Type` than the one presigned. |
 | `createSession` fails with "Failed to fetch" | Cross-origin call to `/api/v1` from an origin not in `ALLOWED_ORIGINS`. |
 | Handoff token → 401 | `STORE_HANDOFF_SECRET` differs between the two hosts, or the token has expired (keep them ~5 min). |
 | `cart-items` → 503 `not_configured` | `STORE_API_KEY` is unset or shorter than 32 characters. |
@@ -504,7 +488,7 @@ Finalized sessions are kept — `gang_sheet_cart_items` references them.
 - **Rate limiting is per process.** Behind multiple instances the effective
   limit multiplies. Move the buckets to Redis, or enforce at the edge, if you
   need a hard global cap.
-- **Presigned URLs are short-lived** (`S3_PRESIGN_TTL`, 15 min). Re-read the
+- **Signed URLs are short-lived** (`STORAGE_URL_TTL`, 15 min). Re-read the
   cart item at fulfilment rather than persisting a URL.
 - **One editing surface per session.** Autosave writes unguarded, so two tabs on
   the same session would fight. The revision guard exists (`expectedRevision`)

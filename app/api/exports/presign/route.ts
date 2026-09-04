@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/server/auth";
 import { json } from "@/lib/server/http";
-import { presignPut } from "@/lib/server/s3";
+import { presignPut } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

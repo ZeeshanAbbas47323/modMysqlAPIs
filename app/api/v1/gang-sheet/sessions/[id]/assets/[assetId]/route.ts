@@ -4,7 +4,7 @@ import { revisionHeader } from "@/lib/server/api/present";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import { requireSession, saveState } from "@/lib/server/api/sessionStore";
 import * as v from "@/lib/server/api/validate";
-import { deleteObject, presignGet } from "@/lib/server/s3";
+import { deleteObject, presignGet } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

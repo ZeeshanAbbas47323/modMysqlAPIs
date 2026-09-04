@@ -3,7 +3,7 @@ import { ApiError, handle, ok } from "@/lib/server/api/errors";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import { assertMutable, requireSession } from "@/lib/server/api/sessionStore";
 import * as v from "@/lib/server/api/validate";
-import { isS3Configured, presignPut } from "@/lib/server/s3";
+import { isStorageConfigured, presignPut } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,8 +25,9 @@ export const OPTIONS = preflight;
 
 // POST /api/v1/gang-sheet/sessions/{id}/assets/presign
 //
-// Step 1 of the upload. Returns a short-TTL presigned PUT URL so the browser
-// sends bytes straight to S3 — the app server never proxies image data.
+// Step 1 of the upload. Returns a short-TTL signed PUT URL. Since the move to
+// Bunny (no presigned uploads) that URL is /api/storage on this server, which
+// streams the body through to the storage zone.
 //
 // Body: { assetId, contentType, sizeBytes? }
 // Returns: { assetId, s3Key, url, expiresIn }
@@ -38,10 +39,10 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   const session = await requireSession(req, params.id);
   assertMutable(session);
 
-  if (!isS3Configured()) {
+  if (!isStorageConfigured()) {
     throw new ApiError(
       "not_configured",
-      "File storage is not configured on this server (R2_BUCKET_NAME / R2_ACCOUNT_ID)."
+      "File storage is not configured on this server (BUNNY_STORAGE_ZONE / BUNNY_STORAGE_ACCESS_KEY)."
     );
   }
 
@@ -64,7 +65,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   }
 
   const s3Key = `gang-sheets/${session.id}/assets/${assetId}`;
-  const ttl = Number(process.env.S3_PRESIGN_TTL ?? 900);
+  const ttl = Number(process.env.STORAGE_URL_TTL ?? 900);
 
   return ok(
     {
@@ -72,7 +73,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
       s3Key,
       url: await presignPut(s3Key, contentType),
       expiresIn: ttl,
-      // Send this exact header on the PUT, or S3 rejects the signature.
+      // Send this exact header on the PUT, or the signature check rejects it.
       requiredHeaders: { "Content-Type": contentType },
     },
     200,

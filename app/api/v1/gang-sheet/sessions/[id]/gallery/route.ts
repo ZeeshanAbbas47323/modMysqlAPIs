@@ -14,7 +14,7 @@ import * as v from "@/lib/server/api/validate";
 import type { SessionAsset } from "@/lib/server/api/validate";
 import { getDb } from "@/lib/server/db";
 import { gangSheetSessions } from "@/lib/server/schema";
-import { copyObject, isS3Configured, presignGet } from "@/lib/server/s3";
+import { copyObject, isStorageConfigured, presignGet } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -122,7 +122,7 @@ export const GET = handle<Ctx>(async (req, { params }) => {
       sourceSessionId: a.sourceSessionId,
       /** True when this design is already on the current sheet's library. */
       alreadyImported: inSession.has(a.id),
-      url: isS3Configured() ? await presignGet(a.s3Key).catch(() => null) : null,
+      url: isStorageConfigured() ? await presignGet(a.s3Key).catch(() => null) : null,
     }))
   );
 
@@ -148,7 +148,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   const session = await requireSession(req, params.id);
   assertMutable(session);
 
-  if (!isS3Configured()) {
+  if (!isStorageConfigured()) {
     throw new ApiError("not_configured", "File storage is not configured.");
   }
 

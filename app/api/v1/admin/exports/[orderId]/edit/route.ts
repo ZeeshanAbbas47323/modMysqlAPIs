@@ -13,7 +13,7 @@ import {
 import * as v from "@/lib/server/api/validate";
 import { getDb } from "@/lib/server/db";
 import { gangSheetCartItems, exportHistory } from "@/lib/server/schema";
-import { copyObject, isS3Configured } from "@/lib/server/s3";
+import { copyObject, isStorageConfigured } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -129,7 +129,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   //
   // Copying also keeps the admin copy independent: deleting or expiring the
   // customer's session cannot pull the artwork out from under it.
-  if (validated.assets.length > 0 && isS3Configured()) {
+  if (validated.assets.length > 0 && isStorageConfigured()) {
     const copied: typeof validated.assets = [];
 
     for (const asset of validated.assets) {

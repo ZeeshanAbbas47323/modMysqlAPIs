@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-// CORS for the /api/v1 surface. The builder is embedded in an iframe on
+// CORS for the /api/v1 surface and the signed /api/storage proxy. The builder is embedded in an iframe on
 // modfirst.com, so same-origin XHR covers the normal path — but a store-side
 // server or a staging front-end may still call the API cross-origin.
 //
@@ -28,7 +28,7 @@ export function corsHeaders(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": origin as string,
     "Access-Control-Allow-Credentials": "true",
-    "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
     "Access-Control-Allow-Headers":
       "Content-Type, Authorization, X-Gang-Sheet-Token, X-Session-Revision",
     "Access-Control-Expose-Headers": "X-Session-Revision",

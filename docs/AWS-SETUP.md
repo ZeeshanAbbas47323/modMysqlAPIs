@@ -1,10 +1,12 @@
 # AWS S3 setup — Gang Sheet Builder
 
-> **Superseded.** Storage has moved to Cloudflare R2 — see
-> [R2-SETUP.md](./R2-SETUP.md). This document is kept for the existing S3
-> deployment and for the migration; the `AWS_*` env vars are still honoured as
-> a fallback. The concepts below (direct browser uploads, presigned URLs, CORS)
-> apply unchanged to R2, which speaks the same API.
+> **Superseded — kept only as a record of the old setup.** Storage is now Bunny
+> Edge Storage; see [BUNNY-SETUP.md](./BUNNY-SETUP.md). The `AWS_*` and `R2_*`
+> env vars are no longer read by any code.
+>
+> Much of the model below no longer applies: Bunny has no presigned URLs, so
+> uploads and downloads pass through the app's signed `/api/storage` proxy, and
+> there is no bucket-side CORS policy to configure.
 
 Everything the builder stores as bytes lives in one private S3 bucket: uploaded
 designs, and the rendered print files attached to each order.

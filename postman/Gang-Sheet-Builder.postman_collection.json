@@ -2418,7 +2418,7 @@
                 "db"
               ]
             },
-            "description": "Database aur S3 configuration check karta hai.\n\n**Sab theek hone pe:**\n```json\n{ \"dbConfigured\": true, \"s3Configured\": true, \"db\": true }\n```\n\n| Field | `false` ho to |\n|-------|----------------|\n| `dbConfigured` | `DB_HOST`/`DB_NAME` env mein set nahi |\n| `db` | Database reachable nahi (credentials ya security group) |\n| `s3Configured` | `AWS_BUCKET_NAME`/`AWS_REGION` set nahi |\n\n**Kuch kaam na kare to sabse pehle yeh chalao.**"
+            "description": "Database aur storage configuration check karta hai.\n\n**Sab theek hone pe:**\n```json\n{ \"dbConfigured\": true, \"storageConfigured\": true, \"db\": true }\n```\n\n| Field | `false` ho to |\n|-------|----------------|\n| `dbConfigured` | `DB_HOST`/`DB_NAME` env mein set nahi |\n| `db` | Database reachable nahi (credentials ya security group) |\n| `storageConfigured` | `BUNNY_STORAGE_ZONE`/`BUNNY_STORAGE_ACCESS_KEY` set nahi |\n\n**Kuch kaam na kare to sabse pehle yeh chalao.**"
           },
           "response": []
         },

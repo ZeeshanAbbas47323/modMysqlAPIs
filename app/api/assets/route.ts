@@ -3,7 +3,7 @@ import { getSession } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
 import { json } from "@/lib/server/http";
 import { gallery } from "@/lib/server/schema";
-import { presignGet, publicUrl } from "@/lib/server/s3";
+import { presignGet, publicUrl } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -3,7 +3,7 @@ import { ApiError, handle, ok } from "@/lib/server/api/errors";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import { assertMutable, requireSession } from "@/lib/server/api/sessionStore";
 import * as v from "@/lib/server/api/validate";
-import { isS3Configured, presignPut } from "@/lib/server/s3";
+import { isStorageConfigured, presignPut } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export const OPTIONS = preflight;
 // Rasterisation stays in the browser: lib/export/{render,png,pdf}.ts need a
 // canvas, and they are the existing, proven renderer. So the flow is —
 //   1. the builder renders exactly as it does today,
-//   2. it PUTs each blob straight to S3 with a URL from here,
+//   2. it PUTs each blob to a signed URL from here,
 //   3. it calls /finalize with the resulting keys.
 //
 // Body: { orderId, files: [{ name, format }] }
@@ -34,10 +34,10 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   const session = await requireSession(req, params.id);
   assertMutable(session);
 
-  if (!isS3Configured()) {
+  if (!isStorageConfigured()) {
     throw new ApiError(
       "not_configured",
-      "File storage is not configured on this server (R2_BUCKET_NAME / R2_ACCOUNT_ID)."
+      "File storage is not configured on this server (BUNNY_STORAGE_ZONE / BUNNY_STORAGE_ACCESS_KEY)."
     );
   }
 
@@ -88,7 +88,7 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   );
 
   return ok(
-    { orderId, prefix, uploads, expiresIn: Number(process.env.S3_PRESIGN_TTL ?? 900) },
+    { orderId, prefix, uploads, expiresIn: Number(process.env.STORAGE_URL_TTL ?? 900) },
     200,
     corsHeaders(req)
   );

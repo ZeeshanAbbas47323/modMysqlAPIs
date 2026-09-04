@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/server/auth";
 import { json } from "@/lib/server/http";
-import { listPrefix, presignGet } from "@/lib/server/s3";
+import { listPrefix, presignGet } from "@/lib/server/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
