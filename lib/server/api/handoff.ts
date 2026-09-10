@@ -18,6 +18,12 @@ const MAX_SKEW_MS = 60_000; // tolerate a minute of clock drift between hosts
 export interface HandoffClaims {
   /** The website's own customer id. Empty/absent = guest checkout. */
   customerId?: string;
+  /**
+   * Display name of the shopper, printed on the identification strip above
+   * every exported sheet so a fulfilment desk can match film to order.
+   * Optional — without it the strip simply omits the name.
+   */
+  customerName?: string;
   /** The website's cart id, so finalize can target an existing cart. */
   cartId?: string;
   /** Optional email, only used to link an existing builder account. */

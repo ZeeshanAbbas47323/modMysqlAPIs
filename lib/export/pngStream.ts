@@ -1,5 +1,6 @@
 import pako from "pako";
 import type { DeflateRequest, DeflateResponse } from "../../workers/pngDeflate.worker";
+import { drawHeader, headerHeightPx, headerTextFor } from "./header";
 import { physChunk } from "./pngDpi";
 import { elementAABB } from "../units";
 import {
@@ -255,7 +256,16 @@ export async function exportLargePng(
 ): Promise<Blob> {
   const { elements, assets, sheet } = ctx2;
   // Use the sheet's own width — products print on different rolls.
-  const { width, height } = outputPixelSize(sheet.widthIn, sheet.heightIn, dpi);
+  const { width, height: sheetHeight } = outputPixelSize(
+    sheet.widthIn,
+    sheet.heightIn,
+    dpi
+  );
+  // The identification strip sits above the sheet, so the file is taller than
+  // the sheet while the printable area below keeps its exact ordered size.
+  const headerText = headerTextFor(ctx2);
+  const headerPx = headerHeightPx(sheet.widthIn, dpi, headerText);
+  const height = sheetHeight + headerPx;
   validatePngOutput(width, height);
 
   onProgress?.("preparing", 0);
@@ -291,10 +301,37 @@ export async function exportLargePng(
   const canvas = document.createElement("canvas");
   canvas.width = width;
   const bg = includeBackground ? sheet.background : null;
-  const label = ctx2.sheetName?.trim();
 
-  for (let bandTop = 0; bandTop < height; bandTop += bandRows) {
-    const bandH = Math.min(bandRows, height - bandTop);
+  // The identification strip is emitted as extra scanlines BEFORE the sheet's
+  // own rows. Prepending it this way — rather than offsetting the artwork on
+  // the canvas — is what keeps the sheet byte-identical: a canvas translate,
+  // even by a whole number of pixels, perturbs Skia's sampling and shifts a
+  // handful of pixels. Below this point the band geometry is exactly what it
+  // was before the strip existed.
+  if (headerPx > 0) {
+    canvas.height = headerPx;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) {
+      throw new ExportError("The browser refused to allocate the export canvas.");
+    }
+    ctx.clearRect(0, 0, width, headerPx);
+    drawHeader(ctx, headerText, sheet.widthIn, dpi);
+    const data = ctx.getImageData(0, 0, width, headerPx).data;
+    for (let r = 0; r < headerPx; r += rowsPerBlock) {
+      const rows = Math.min(rowsPerBlock, headerPx - r);
+      const block = new Uint8Array(rows * rowBytes);
+      for (let i = 0; i < rows; i++) {
+        block.set(
+          data.subarray((r + i) * stride, (r + i + 1) * stride),
+          i * rowBytes + 1
+        );
+      }
+      await deflate.write(block);
+    }
+  }
+
+  for (let bandTop = 0; bandTop < sheetHeight; bandTop += bandRows) {
+    const bandH = Math.min(bandRows, sheetHeight - bandTop);
     const bandBottom = bandTop + bandH;
     const hits = boxes.filter(
       ({ top, bottom }) => bottom > bandTop && top < bandBottom
@@ -304,7 +341,7 @@ export async function exportLargePng(
     // known — skip the canvas entirely rather than clearing, reading back and
     // compressing 100MB of zeroes. Only valid with no background fill, and not
     // for the band carrying the sheet label.
-    const blank = hits.length === 0 && !bg && !(bandTop === 0 && label);
+    const blank = hits.length === 0 && !bg;
 
     if (blank) {
       for (let r = 0; r < bandH; r += rowsPerBlock) {
@@ -339,18 +376,6 @@ export async function exportLargePng(
       }
       ctx.restore();
 
-      // Sheet name label lives in the top margin — only the first band carries it.
-      if (bandTop === 0 && label) {
-        const fontPx = Math.max(10, Math.round(0.16 * dpi));
-        ctx.save();
-        ctx.font = `${fontPx}px Arial, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.fillStyle = "#000000";
-        ctx.fillText(label, Math.round(width / 2), Math.round(0.06 * dpi));
-        ctx.restore();
-      }
-
       const data = ctx.getImageData(0, 0, width, bandH).data;
       for (let r = 0; r < bandH; r += rowsPerBlock) {
         const rows = Math.min(rowsPerBlock, bandH - r);
@@ -366,7 +391,7 @@ export async function exportLargePng(
       }
     }
 
-    onProgress?.("rendering", 15 + (bandBottom / height) * 70);
+    onProgress?.("rendering", 15 + (bandBottom / sheetHeight) * 70);
     await yieldToUi();
   }
 

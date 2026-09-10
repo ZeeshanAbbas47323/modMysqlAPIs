@@ -7,6 +7,7 @@ import {
   type GangSheetClient,
 } from "@/lib/api/gangSheetClient";
 import { postToParent, readEmbedContext } from "@/lib/embed";
+import { buildHeaderText } from "@/lib/export/header";
 import { exportPdf } from "@/lib/export/pdf";
 import { exportPng } from "@/lib/export/png";
 import { ExportError, type ExportContext } from "@/lib/export/types";
@@ -136,11 +137,23 @@ export function useAddToCart(
         // ---- 3. render, using the builder's own export engine ---------------
         // Identical contexts to useExport.runExport() — same elements, same
         // assets, same per-sheet config.
-        const contexts: ExportContext[] = sheets.map((sh) => ({
+        const contexts: ExportContext[] = sheets.map((sh, i) => ({
           elements: sh.elements,
           assets,
           sheet: sh.config,
           sheetName: sh.name,
+          // Identification strip above each sheet: the order this will become,
+          // plus the shopper's name from the storefront handoff.
+          header: buildHeaderText({
+            orderId,
+            customerName: store.customerName,
+            sheetName: sh.name,
+            widthIn: sh.config.widthIn,
+            heightIn: sh.config.heightIn,
+            sheetIndex: i + 1,
+            sheetCount: sheets.length,
+            quantity: settings.quantity,
+          }),
         }));
 
         const rendered: { name: string; format: "png" | "pdf"; blob: Blob }[] = [];

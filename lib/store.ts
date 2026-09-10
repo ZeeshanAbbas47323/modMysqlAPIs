@@ -56,6 +56,11 @@ export interface BuilderState {
    * null = standalone, and every sheet rule falls back to lib/presets.ts.
    */
   product: BuilderProduct | null;
+  /**
+   * Shopper's name from the storefront handoff. Printed on the identification
+   * strip above every exported sheet; null when the builder runs standalone.
+   */
+  customerName: string | null;
 
   sheets: Sheet[];
   activeSheetId: string;
@@ -172,6 +177,8 @@ export interface BuilderState {
   setSheet: (patch: Partial<SheetConfig>) => void;
   /** Bind the build to a product (called once when an API session loads). */
   setProduct: (product: BuilderProduct | null) => void;
+  /** Name printed on exported sheets, from the storefront handoff. */
+  setCustomerName: (name: string | null) => void;
 
   // multi-sheet management
   addSheet: () => void;
@@ -293,6 +300,7 @@ export const useBuilder = create<BuilderState>((set, get) => {
   return {
     ...init,
     product: null,
+    customerName: null,
     assets: [],
     selectedIds: [],
     unit: "in",
@@ -824,6 +832,8 @@ export const useBuilder = create<BuilderState>((set, get) => {
         }));
         return { product, sheets, ...mirror(sheets, s.activeSheetId) };
       }),
+
+    setCustomerName: (name) => set({ customerName: name?.trim() || null }),
 
     // ---- multi-sheet management -----------------------------------------
     addSheet: () => {

@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS gang_sheet_sessions (
   product_id           CHAR(36)     NULL,
   -- Identity handed over by modfirst.com via the signed handoff token.
   external_customer_id VARCHAR(191) NULL,
+  -- Shopper's display name from the handoff token; printed on export sheets.
+  external_customer_name VARCHAR(191) NULL,
   external_cart_id     VARCHAR(191) NULL,
   origin               VARCHAR(255) NULL,
   -- 'reopened' = finalized once, now being edited again.

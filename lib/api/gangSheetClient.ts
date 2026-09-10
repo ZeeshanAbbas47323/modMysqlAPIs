@@ -83,6 +83,8 @@ export interface ApiSession {
   name: string | null;
   /** The product this build is for — roll width and legal sheet heights. */
   product: BuilderProduct | null;
+  /** Shopper's name from the handoff token; printed on the export strip. */
+  externalCustomerName: string | null;
   sheets: Sheet[];
   assets: ApiAsset[];
   createdAt: string;
@@ -148,6 +150,8 @@ export interface CartItemDto {
     warnings: { code: string; message: string }[];
   };
   externalCustomerId: string | null;
+  /** Shopper's name from the handoff token; printed on the export strip. */
+  externalCustomerName: string | null;
   externalCartId: string | null;
   artifacts: { name: string; format: string; sizeBytes: number; url: string | null }[];
   createdAt: string;

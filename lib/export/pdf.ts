@@ -9,6 +9,7 @@ import {
 } from "pdf-lib";
 import { BLEED_IN } from "../presets";
 import type { LibraryAsset } from "../types";
+import { headerFontIn, headerHeightIn, headerTextFor } from "./header";
 import { rasterizeAsset, rasterizeTextElement } from "./render";
 import {
   ExportError,
@@ -106,7 +107,12 @@ async function addSheetPage(
   // Use the sheet's own width — products print on different rolls.
   const sheetWidthIn = sheet.widthIn;
   const pageW = (sheetWidthIn + offsetIn * 2) * PT_PER_IN;
-  const pageH = (sheet.heightIn + offsetIn * 2) * PT_PER_IN;
+  // The identification strip is extra height at the top of the page. PDF
+  // coordinates run from the bottom, so every element position below is
+  // unaffected by it.
+  const headerText = headerTextFor(ctx);
+  const headerPt = headerHeightIn(sheetWidthIn, headerText) * PT_PER_IN;
+  const pageH = (sheet.heightIn + offsetIn * 2) * PT_PER_IN + headerPt;
   const page = doc.addPage([pageW, pageH]);
 
   // background fills trim + bleed (preview-only unless explicitly included)
@@ -117,8 +123,9 @@ async function addSheetPage(
     page.drawRectangle({
       x: m,
       y: m,
+      // Height excludes the strip: the background belongs to the sheet.
       width: pageW - m * 2,
-      height: pageH - m * 2,
+      height: pageH - m * 2 - headerPt,
       color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255),
     });
   }
@@ -196,15 +203,18 @@ async function addSheetPage(
     onProgress?.(0.5 + ((i + 1) / Math.max(1, visible.length)) * 0.5);
   }
 
-  // Sheet name printed small + black at the top of the trim area.
-  const label = ctx.sheetName?.trim();
-  if (label) {
-    const size = 8;
-    const textW = labelFont.widthOfTextAtSize(label, size);
-    const trimTopY = (offsetIn + sheet.heightIn) * PT_PER_IN;
-    page.drawText(label, {
-      x: Math.max(offsetIn * PT_PER_IN, (pageW - textW) / 2),
-      y: trimTopY - size - 2,
+  // Identification strip, in the extra band above the sheet.
+  if (headerText) {
+    const maxW = pageW * (1 - 0.04);
+    let size = headerFontIn(sheetWidthIn) * PT_PER_IN;
+    const natural = labelFont.widthOfTextAtSize(headerText, size);
+    // Shrink rather than overflow: a clipped order number identifies nothing.
+    if (natural > maxW) size = Math.max(6, size * (maxW / natural));
+    const textW = labelFont.widthOfTextAtSize(headerText, size);
+    page.drawText(headerText, {
+      x: Math.max(0, (pageW - textW) / 2),
+      // Vertically centred in the strip, which occupies the top of the page.
+      y: pageH - headerPt / 2 - size * 0.35,
       size,
       font: labelFont,
       color: rgb(0, 0, 0),
@@ -248,7 +258,7 @@ export async function exportPdf(
       : `Gang sheets (${contexts.length} pages)`
   );
   doc.setCreator("Gangsheet Builder by ModFirst");
-  const labelFont = await doc.embedFont(StandardFonts.Helvetica);
+  const labelFont = await doc.embedFont(StandardFonts.HelveticaBold);
 
   // Render each sheet to its own page, mapping per-page progress onto the
   // overall 0→80% rendering span.

@@ -6,6 +6,7 @@ import {
   type ExportRecord,
   type ExportSheetSnapshot,
 } from "@/lib/exportHistory";
+import { buildHeaderText } from "@/lib/export/header";
 import { exportPdf } from "@/lib/export/pdf";
 import { exportPng } from "@/lib/export/png";
 import { ExportError, type ExportContext, type ExportSettings } from "@/lib/export/types";
@@ -49,9 +50,10 @@ function slug(name: string): string {
 /** Export contexts for an explicit set of sheets. */
 function contextsFromSnapshot(
   snapshot: ExportSheetSnapshot[],
-  name: string
+  name: string,
+  orderId?: string
 ): ExportContext[] {
-  const { assets } = useBuilder.getState();
+  const { assets, customerName } = useBuilder.getState();
   return snapshot.map((sh) => {
     const sheet: SheetConfig = {
       ...DEFAULT_SHEET,
@@ -60,7 +62,23 @@ function contextsFromSnapshot(
       dpi: sh.dpi as SheetConfig["dpi"],
       background: sh.background,
     };
-    return { elements: sh.elements, assets, sheet, sheetName: snapshot.length > 1 ? `${name} ${snapshot.indexOf(sh) + 1}` : name };
+    const index = snapshot.indexOf(sh) + 1;
+    const sheetName = snapshot.length > 1 ? `${name} ${index}` : name;
+    return {
+      elements: sh.elements,
+      assets,
+      sheet,
+      sheetName,
+      header: buildHeaderText({
+        orderId,
+        customerName,
+        sheetName,
+        widthIn: sheet.widthIn,
+        heightIn: sheet.heightIn,
+        sheetIndex: index,
+        sheetCount: snapshot.length,
+      }),
+    };
   });
 }
 
@@ -152,12 +170,24 @@ async function runForContexts(
 export function useExport() {
   /** Fresh export of every sheet in the project + history record. */
   const runExport = useCallback(async (settings: ExportSettings) => {
-    const { sheets, assets } = useBuilder.getState();
-    const contexts: ExportContext[] = sheets.map((sh) => ({
+    const { sheets, assets, customerName } = useBuilder.getState();
+    // Generated up front, not after rendering: the order number is printed on
+    // the identification strip, so it has to exist before the first pixel.
+    const orderId = generateOrderId();
+    const contexts: ExportContext[] = sheets.map((sh, i) => ({
       elements: sh.elements,
       assets,
       sheet: sh.config,
       sheetName: sh.name,
+      header: buildHeaderText({
+        orderId,
+        customerName,
+        sheetName: sh.name,
+        widthIn: sh.config.widthIn,
+        heightIn: sh.config.heightIn,
+        sheetIndex: i + 1,
+        sheetCount: sheets.length,
+      }),
     }));
     const label =
       settings.format === "png" && contexts.length > 1
@@ -169,7 +199,6 @@ export function useExport() {
 
     // upload the actual files to S3 when signed in (enables exact re-download
     // by the owner and by admins). Degrades gracefully to null.
-    const orderId = generateOrderId();
     const base = `${slug(settings.name)}-${settings.dpi}dpi`;
     const files = blobs.map((blob, i) => ({
       name:
@@ -246,7 +275,7 @@ export function useExport() {
         // fall through to regeneration
       }
     }
-    const contexts = contextsFromSnapshot(record.snapshot, record.name);
+    const contexts = contextsFromSnapshot(record.snapshot, record.name, record.orderId);
     await runForContexts(
       contexts,
       {

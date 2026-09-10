@@ -41,14 +41,17 @@ Fresh install — `db/schema.sql` already contains the new tables:
 mysql -u root -p < db/schema.sql
 ```
 
-Existing install — apply the additive migration:
+Existing install — apply the additive migrations in order:
 
 ```bash
 mysql -u root -p gangsheet < db/migrations/001_gang_sheet_api.sql
+mysql -u root -p gangsheet < db/migrations/002_products_and_editing.sql
+mysql -u root -p gangsheet < db/migrations/003_export_header.sql
 ```
 
-It only runs `CREATE TABLE IF NOT EXISTS`. No existing table is altered, so it
-is safe to apply while the current builder is live.
+001 only runs `CREATE TABLE IF NOT EXISTS`; 003 adds one nullable column
+(`gang_sheet_sessions.external_customer_name`). Both are safe to apply while the
+current builder is live.
 
 ### 2. Environment
 
@@ -79,7 +82,21 @@ On the **modfirst.com** host: the same `STORE_HANDOFF_SECRET` and
 > (`next.config.mjs`). An origin missing from that list cannot frame the builder
 > at all — this is the first thing to check if the iframe renders blank.
 
-### 3. Storage — nothing to configure
+### 3. Exported sheets carry an identification strip
+
+Every exported PNG and PDF now has a strip above the sheet carrying the order
+number, the customer name (from `customerName` on the handoff token), the sheet
+name, its size, and — for multi-sheet builds — which sheet it is.
+
+Two things follow from it:
+
+- **The file is taller than the sheet.** A 22.5 × 24 in sheet exports as
+  22.5 × 24.9 in: the strip is 4% of the roll width. The printable area below it
+  is still exactly the sheet that was ordered and priced; nothing about pricing
+  or nesting changed.
+- **Without `customerName`, the strip just omits the name.** Nothing breaks.
+
+### 4. Storage — nothing to configure
 
 Designs and rendered print files are uploaded with a `PUT` to a short-lived
 signed URL, exactly as before. What changed with the move to Bunny Edge Storage
@@ -106,7 +123,7 @@ Two things to keep in mind:
 If the upload fails you will see a message naming the origin that was blocked —
 that is the value to add to `AllowedOrigins`.
 
-### 4. Storefront page
+### 5. Storefront page
 
 ```html
 <div id="gang-sheet"></div>
@@ -167,6 +184,10 @@ export async function POST() {
 
   const handoffToken = mintHandoffToken({
     customerId: customer?.id,
+    // Printed on the identification strip above every exported sheet, so the
+    // print room can match film to an order without opening the file. Optional
+    // — omit it and the strip simply carries the order number.
+    customerName: customer?.name,
     cartId: customer?.cartId,
     email: customer?.email,
     issuedAt: now,

@@ -117,18 +117,17 @@ export default function ExportModal() {
     void runBatch(batch);
   };
 
+  // No click-outside close: this dialog holds the file name, DPI and format the
+  // user just set, and a stray click on the backdrop threw all of it away.
+  // Closing is deliberate only — the X or Cancel.
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={() => setShow(false)}
       role="dialog"
       aria-modal="true"
       aria-label="Export gang sheet"
     >
-      <div
-        className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl">
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
           <h2 className="text-base font-semibold text-white">
             Export {sheetCount > 1 ? `all ${sheetCount} sheets` : "gang sheet"}

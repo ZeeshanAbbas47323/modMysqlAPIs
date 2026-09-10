@@ -22,6 +22,13 @@ export interface ExportContext {
   sheet: SheetConfig;
   /** Printed small + black at the top of the exported sheet, if set. */
   sheetName?: string;
+  /**
+   * Identification line printed in a strip ABOVE the sheet (order number,
+   * customer name, sheet details). Built by buildHeaderText(); when set it
+   * replaces the old in-sheet label, adding height rather than overlapping the
+   * artwork. Absent = no strip, and the file is exactly the sheet size.
+   */
+  header?: string;
 }
 
 export type ProgressCallback = (

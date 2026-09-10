@@ -114,9 +114,13 @@ export async function loadAssetImages(
 }
 
 /**
- * Rasterize the sheet to a canvas at exact physical resolution
- * (widthIn × dpi). Preserves transparency, rotation, flips, opacity, and
- * layer order. Yields to the event loop periodically so the UI stays alive.
+ * Rasterize the sheet to a canvas at exact physical resolution.
+ *
+ * No identification strip here: an export that carries one is routed to the
+ * streamed encoder, which prepends the strip's scanlines without disturbing the
+ * sheet's own pixels. See lib/export/header.ts.
+ * Preserves transparency, rotation, flips, opacity, and layer order. Yields to
+ * the event loop periodically so the UI stays alive.
  */
 export async function renderSheetToCanvas(
   ctx2: ExportContext,
@@ -167,34 +171,8 @@ export async function renderSheetToCanvas(
       await yieldToUi();
     }
   }
-  // Sheet name label printed last so it stays legible on top.
-  drawSheetLabel(ctx, ctx2.sheetName, dpi, width);
   onProgress?.("rendering", 80);
   return canvas;
-}
-
-/**
- * Print the sheet name small + black at the very top edge of the sheet (inside
- * the top margin), so it identifies the output without interfering with the
- * artwork below.
- */
-function drawSheetLabel(
-  ctx: CanvasRenderingContext2D,
-  name: string | undefined,
-  dpi: number,
-  widthPx: number
-): void {
-  const label = name?.trim();
-  if (!label) return;
-  const fontPx = Math.max(10, Math.round(0.16 * dpi)); // ~0.16"
-  ctx.save();
-  ctx.globalAlpha = 1;
-  ctx.font = `${fontPx}px Arial, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.fillStyle = "#000000";
-  ctx.fillText(label, Math.round(widthPx / 2), Math.round(0.06 * dpi));
-  ctx.restore();
 }
 
 /** Draw one element at its sheet position (shared by full + tiled renderers). */

@@ -71,6 +71,7 @@ export async function presentSession(
       safeZoneIn: product.safeZoneIn,
     },
     externalCustomerId: session.externalCustomerId,
+    externalCustomerName: session.externalCustomerName,
     externalCartId: session.externalCartId,
     createdAt: new Date(session.createdAt).toISOString(),
     updatedAt: new Date(session.updatedAt).toISOString(),

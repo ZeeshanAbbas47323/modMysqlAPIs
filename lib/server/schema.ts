@@ -105,6 +105,8 @@ export const gangSheetSessions = mysqlTable("gang_sheet_sessions", {
   /** Which product this build is for. NULL on sessions that predate products. */
   productId: char("product_id", { length: 36 }),
   externalCustomerId: varchar("external_customer_id", { length: 191 }),
+  /** Shopper's display name from the handoff token, printed on export sheets. */
+  externalCustomerName: varchar("external_customer_name", { length: 191 }),
   externalCartId: varchar("external_cart_id", { length: 191 }),
   origin: varchar("origin", { length: 255 }),
   // `reopened` = finalized once, now being edited again. Kept distinct from

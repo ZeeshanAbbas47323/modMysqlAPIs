@@ -237,6 +237,8 @@ export function useGangSheetSession(): GangSheetSessionState {
         // heights, and setProduct re-pins any sheet that disagrees. Doing it
         // after loadProject would briefly render the sheet at the wrong width.
         if (session.product) store.setProduct(session.product);
+        // Printed on the identification strip above every exported sheet.
+        store.setCustomerName(session.externalCustomerName);
 
         // loadProject() is the store's own restore path — same one the
         // localStorage and .json flows use. No new state handling here.

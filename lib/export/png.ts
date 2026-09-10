@@ -1,3 +1,4 @@
+import { headerHeightPx, headerTextFor } from "./header";
 import { setPngBlobDpi } from "./pngDpi";
 import { exportLargePng } from "./pngStream";
 import {
@@ -27,12 +28,19 @@ export async function exportPng(
   onProgress?: ProgressCallback
 ): Promise<Blob> {
   // Use the sheet's own width — products print on different rolls.
-  const { width, height } = outputPixelSize(
+  const { width, height: sheetHeight } = outputPixelSize(
     ctx.sheet.widthIn,
     ctx.sheet.heightIn,
     dpi
   );
-  if (width > MAX_CANVAS_SIDE || height > MAX_CANVAS_SIDE) {
+  // The identification strip adds height, so it counts towards the single-canvas
+  // ceiling that decides which renderer runs.
+  const headerText = headerTextFor(ctx);
+  // The identification strip adds height, and only the streamed encoder can
+  // prepend it without shifting the sheet's own pixels — so any export that
+  // carries one goes that way regardless of size.
+  const height = sheetHeight + headerHeightPx(ctx.sheet.widthIn, dpi, headerText);
+  if (headerText || width > MAX_CANVAS_SIDE || height > MAX_CANVAS_SIDE) {
     return exportLargePng(ctx, dpi, includeBackground, onProgress);
   }
 

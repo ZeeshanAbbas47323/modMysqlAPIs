@@ -37,6 +37,8 @@ export interface GangSheetSession {
   /** Product this build is priced against. NULL on pre-catalogue sessions. */
   productId: string | null;
   externalCustomerId: string | null;
+  /** Shopper's display name from the handoff token, printed on export sheets. */
+  externalCustomerName: string | null;
   externalCartId: string | null;
   state: SessionState;
   createdAt: number;
@@ -94,6 +96,7 @@ function toSession(row: GangSheetSessionRow): GangSheetSession {
     userId: row.userId,
     productId: row.productId,
     externalCustomerId: row.externalCustomerId,
+    externalCustomerName: row.externalCustomerName,
     externalCartId: row.externalCartId,
     state: row.state as SessionState,
     createdAt: new Date(row.createdAt).getTime(),
@@ -148,6 +151,7 @@ export async function createSession(
     userId: builderSession?.uid ?? null,
     productId: input.product?.id ?? null,
     externalCustomerId: claims?.customerId ?? null,
+    externalCustomerName: claims?.customerName ?? null,
     externalCartId: claims?.cartId ?? null,
     origin: input.origin?.slice(0, 255) ?? null,
     status: "draft",
