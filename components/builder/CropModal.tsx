@@ -228,18 +228,18 @@ export default function CropModal({ asset, onClose }: Props) {
     { id: "sw", cls: "left-0 bottom-0 -translate-x-1/2 translate-y-1/2", cursor: "nesw-resize" },
     { id: "se", cls: "right-0 bottom-0 translate-x-1/2 translate-y-1/2", cursor: "nwse-resize" },
   ];
+  // Closes on the X or Cancel only — a stray click on the backdrop used to
+  // discard whatever the user had set up in here.
 
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3 sm:p-4"
-      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Crop image"
     >
       <div
         className="max-h-[92dvh] w-full max-w-fit overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 p-4 shadow-2xl sm:p-5"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-semibold text-white">Crop image</h2>

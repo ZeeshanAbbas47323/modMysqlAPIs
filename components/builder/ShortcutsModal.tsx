@@ -24,18 +24,18 @@ export default function ShortcutsModal() {
   const setShow = useBuilder((s) => s.setShowShortcuts);
 
   if (!show) return null;
+  // Closes on the X or Cancel only — a stray click on the backdrop used to
+  // discard whatever the user had set up in here.
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={() => setShow(false)}
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
     >
       <div
         className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 p-4 shadow-2xl sm:p-5"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-base font-semibold text-white">

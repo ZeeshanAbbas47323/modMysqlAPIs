@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { corsHeaders } from "./cors";
 
 // Uniform error envelope for every /api/v1 route. Route handlers throw
 // ApiError (or let an unexpected error bubble) and the `handle` wrapper turns
@@ -67,7 +68,19 @@ export function ok<T>(
   });
 }
 
-export function errorResponse(err: unknown): NextResponse {
+/**
+ * Error envelope.
+ *
+ * `extra` carries the CORS headers for the request. Without them a browser
+ * cannot read the response at all and reports a bare "Failed to fetch" — so a
+ * perfectly descriptive 400 or 500 reached the caller as an unexplained network
+ * error, and the useful part went only to the server log. Errors now answer
+ * cross-origin callers the same way successes do.
+ */
+export function errorResponse(
+  err: unknown,
+  extra: Record<string, string> = {}
+): NextResponse {
   if (err instanceof ApiError) {
     return NextResponse.json(
       {
@@ -79,7 +92,7 @@ export function errorResponse(err: unknown): NextResponse {
       },
       {
         status: err.status,
-        headers: { "Cache-Control": NO_STORE, ...(err.headers ?? {}) },
+        headers: { "Cache-Control": NO_STORE, ...extra, ...(err.headers ?? {}) },
       }
     );
   }
@@ -88,7 +101,7 @@ export function errorResponse(err: unknown): NextResponse {
   console.error("[api/v1] unhandled error:", err);
   return NextResponse.json(
     { error: { code: "internal", message: "Unexpected server error." } },
-    { status: 500, headers: { "Cache-Control": NO_STORE } }
+    { status: 500, headers: { "Cache-Control": NO_STORE, ...extra } }
   );
 }
 
@@ -103,7 +116,9 @@ export function handle<Ctx>(
     try {
       return await fn(req, ctx);
     } catch (err) {
-      return errorResponse(err);
+      // corsHeaders() is still an allowlist check: an unknown origin gets an
+      // empty object, exactly as it would on a successful response.
+      return errorResponse(err, corsHeaders(req));
     }
   };
 }

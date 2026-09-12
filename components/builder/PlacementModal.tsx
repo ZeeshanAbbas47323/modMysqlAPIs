@@ -169,18 +169,18 @@ export default function PlacementModal() {
   };
 
   const totalCopies = visibleRows.reduce((n, r) => n + r.quantity, 0);
+  // Closes on the X or Cancel only — a stray click on the backdrop used to
+  // discard whatever the user had set up in here.
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={close}
       role="dialog"
       aria-modal="true"
       aria-label="Set size and quantity"
     >
       <div
         className="flex max-h-[88dvh] w-full max-w-2xl flex-col rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
           <div>

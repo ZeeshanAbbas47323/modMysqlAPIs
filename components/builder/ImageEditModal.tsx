@@ -67,18 +67,18 @@ export default function ImageEditModal({ assetId, onClose }: Props) {
       },
     },
   ];
+  // Closes on the X or Cancel only — a stray click on the backdrop used to
+  // discard whatever the user had set up in here.
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Edit image"
     >
         <div
           className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-surface-3 bg-surface-1 shadow-2xl"
-          onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between border-b border-surface-3 px-5 py-3.5">
             <div className="flex items-center gap-3">
