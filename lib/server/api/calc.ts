@@ -20,7 +20,9 @@
 // the finished files are uploaded to S3 (see the artifacts endpoints).
 
 import { runNest, requiredSheetHeight } from "@/lib/nesting/engine";
+import { packItemsIntoSheets } from "@/lib/nesting/sheets";
 import type {
+  NestItem,
   NestOptions,
   NestRequest,
   NestResult,
@@ -28,6 +30,7 @@ import type {
 } from "@/lib/nesting/types";
 import {
   calculatePrice,
+  DEFAULT_SHEET,
   normalizeHeight,
   SHEET_WIDTH_IN,
   type PriceBreakdown,
@@ -35,7 +38,7 @@ import {
 import { runQualityChecks } from "@/lib/export/quality";
 import type { QualityIssue } from "@/lib/export/types";
 import { projectTotals, sheetStats, type SheetStats } from "@/lib/sheetStats";
-import type { CanvasElement, LibraryAsset, Sheet } from "@/lib/types";
+import type { CanvasElement, Dpi, LibraryAsset, Sheet } from "@/lib/types";
 import { elementAABB } from "@/lib/units";
 import { ApiError } from "./errors";
 import { priceBuild, type Product as ProductType } from "./products";
@@ -455,3 +458,134 @@ export function computeRequiredHeight(
 // ---------------------------------------------------------------------------
 
 export { SHEET_WIDTH_IN };
+
+// ---------------------------------------------------------------------------
+// Auto-build — lib/nesting/sheets.ts
+// ---------------------------------------------------------------------------
+
+/** One design, the size it prints at, and how many copies are wanted. */
+export interface AutoBuildSpec {
+  assetId: string;
+  widthIn: number;
+  heightIn: number;
+  quantity: number;
+}
+
+export interface AutoBuildResult {
+  sheets: Sheet[];
+  /** Specs that could not be placed even on a full-height empty sheet. */
+  unplaceable: AutoBuildSpec[];
+  stats: { sheetCount: number; placed: number; requested: number };
+}
+
+/** The builder encodes a spec's index in the nest item id; mirror that here. */
+const specItemId = (index: number) => `s#${index}`;
+const specIndexOf = (id: string) => Number(id.slice(2));
+
+/**
+ * Lay out copies of one or more designs across as many sheets as they need.
+ *
+ * This is the "upload artwork, say how big and how many, get a finished sheet"
+ * path. It is the same packer the builder's Auto Build button uses — the one
+ * that packs each sheet at the product's tallest size before opening another,
+ * then shrinks it to the smallest legal height that still holds the result —
+ * so the API and the UI cannot produce different layouts for the same request.
+ *
+ * Runs runNest() directly: a route has no Web Worker, and the engine is pure.
+ */
+export async function computeAutoBuild(
+  specs: AutoBuildSpec[],
+  params: {
+    sheetWidth: number;
+    heights: readonly number[];
+    dpi: Dpi;
+    assets: SessionAsset[];
+    options?: Partial<NestOptions>;
+    sheetName?: (index: number) => string;
+  }
+): Promise<AutoBuildResult> {
+  const requested = specs.reduce((n, s) => n + s.quantity, 0);
+  if (specs.length === 0 || requested === 0) {
+    return { sheets: [], unplaceable: [], stats: { sheetCount: 0, placed: 0, requested: 0 } };
+  }
+
+  const items: NestItem[] = [];
+  specs.forEach((spec, index) => {
+    for (let i = 0; i < spec.quantity; i++) {
+      items.push({
+        id: specItemId(index),
+        w: spec.widthIn,
+        h: spec.heightIn,
+        hash: `${spec.assetId}|${spec.widthIn.toFixed(3)}x${spec.heightIn.toFixed(3)}`,
+      });
+    }
+  });
+
+  const options: NestOptions = { ...DEFAULT_NEST_OPTIONS, ...(params.options ?? {}) };
+  const packed = await packItemsIntoSheets({
+    items,
+    sheetWidth: params.sheetWidth,
+    heights: params.heights,
+    // Nothing is pinned: every sheet is built from scratch.
+    slots: [],
+    options,
+    nest: async (request) => runNest(request),
+  });
+
+  const byId = new Map(params.assets.map((a) => [a.id, a]));
+  let placed = 0;
+
+  const sheets: Sheet[] = packed.sheets.map((sh, index) => {
+    const elements: CanvasElement[] = [];
+    for (const p of sh.placements) {
+      const spec = specs[specIndexOf(p.id)];
+      if (!spec) continue;
+      const asset = byId.get(spec.assetId);
+      elements.push({
+        id: crypto.randomUUID(),
+        type: "image",
+        assetId: spec.assetId,
+        name: asset?.name ?? spec.assetId,
+        // Placements are top-left boxes; elements are centre-origin.
+        x: p.x + p.w / 2,
+        y: p.y + p.h / 2,
+        widthIn: spec.widthIn,
+        heightIn: spec.heightIn,
+        rotation: p.rotated ? 90 : 0,
+        flipX: false,
+        flipY: false,
+        opacity: 1,
+        locked: false,
+        visible: true,
+      });
+      placed++;
+    }
+    return {
+      id: crypto.randomUUID(),
+      name: params.sheetName?.(index) ?? `Sheet ${index + 1}`,
+      config: {
+        ...DEFAULT_SHEET,
+        widthIn: params.sheetWidth,
+        heightIn: sh.heightIn,
+        dpi: params.dpi,
+      },
+      elements,
+    };
+  });
+
+  // Report what was asked for but never placed, as specs rather than item ids.
+  const shortfall = new Map<number, number>();
+  for (const id of packed.unplaceable) {
+    const i = specIndexOf(id);
+    shortfall.set(i, (shortfall.get(i) ?? 0) + 1);
+  }
+  const unplaceable: AutoBuildSpec[] = [...shortfall.entries()]
+    .map(([i, qty]) => (specs[i] ? { ...specs[i], quantity: qty } : null))
+    .filter((s): s is AutoBuildSpec => s !== null);
+
+  return {
+    sheets,
+    unplaceable,
+    stats: { sheetCount: sheets.length, placed, requested },
+  };
+}

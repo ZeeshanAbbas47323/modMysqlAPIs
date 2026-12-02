@@ -1,10 +1,8 @@
-"use client";
-
-import { nestInWorker } from "./client";
 import type {
   NestItem,
   NestOptions,
   NestPlacement,
+  NestRequest,
   NestResult,
   ObstacleRect,
 } from "./types";
@@ -33,15 +31,25 @@ export interface PackSheetsParams {
   options: NestOptions;
   /** Pin the first sheet to this height instead of auto-sizing it. */
   firstHeightFixed?: number;
+  /**
+   * How to run one packing pass.
+   *
+   * Injected rather than imported so this packer is not tied to a runtime: the
+   * builder hands it the Web Worker client to keep the UI responsive, and the
+   * API hands it runNest() directly, because a Node route has no worker and
+   * does not need one. Both get the same arrangement out of the same engine.
+   */
+  nest: (request: NestRequest) => Promise<NestResult>;
 }
 
 /**
  * Greedy multi-sheet packer — the single place that decides both how artwork
  * is arranged AND how many sheets it takes.
  *
- * Both entry points share it so they cannot disagree:
- *   - placing new copies  (hooks/usePlacement)
- *   - re-nesting a build  (hooks/useAutoNest)
+ * Every entry point shares it so they cannot disagree:
+ *   - placing new copies   (hooks/usePlacement)
+ *   - re-nesting a build   (hooks/useAutoNest)
+ *   - the auto-build API   (lib/server/api/calc.ts)
  *
  * The rule it enforces: a sheet is always packed at the TALLEST size the
  * product allows before another sheet is considered, and it is only shrunk to
@@ -55,6 +63,7 @@ export async function packItemsIntoSheets({
   slots,
   options,
   firstHeightFixed,
+  nest,
 }: PackSheetsParams): Promise<{
   sheets: PackedSheet[];
   unplaceable: string[];
@@ -69,7 +78,7 @@ export async function packItemsIntoSheets({
     const fixed = slotIndex === 0 ? firstHeightFixed : undefined;
     const workingHeight = fixed ?? maxHeight;
 
-    const res = await nestInWorker({
+    const res = await nest({
       items: remaining,
       sheetWidth,
       sheetHeight: workingHeight,

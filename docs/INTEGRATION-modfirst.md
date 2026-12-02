@@ -123,6 +123,68 @@ Two things to keep in mind:
 If the upload fails you will see a message naming the origin that was blocked —
 that is the value to add to `AllowedOrigins`.
 
+### 4b. Transfers by size — let the builder make the sheet
+
+For a product where the shopper only picks a size and a quantity, the sheet
+does not have to be designed at all. `auto-build` takes the artwork and the
+print size and works out the rest: how the copies are arranged, how tall each
+sheet has to be, and how many sheets it takes.
+
+The arrangement comes from the same packer behind the builder's Auto Build
+button, so the API and the UI cannot lay the same order out differently.
+
+Four calls, three of which already exist:
+
+```js
+// 1. open a session against the product
+const { session, token } = await post("/api/v1/gang-sheet/sessions", {
+  productId: "dtf-transfers-by-size",
+});
+
+// 2. + 3. upload the artwork the usual way (presign, PUT, register)
+const { assetId, s3Key, url } = await post(
+  `/api/v1/gang-sheet/sessions/${session.id}/assets/presign`,
+  { contentType: "image/png" }, token);
+await fetch(url, { method: "PUT", headers: { "Content-Type": "image/png" }, body: file });
+await post(`/api/v1/gang-sheet/sessions/${session.id}/assets`,
+  { id: assetId, s3Key, mimeType: "image/png", naturalWidth, naturalHeight,
+    sizeBytes: file.size, name: file.name }, token);
+
+// 4. say how big and how many — the sheet builds itself
+const built = await post(`/api/v1/gang-sheet/sessions/${session.id}/auto-build`, {
+  items: [{ assetId, widthIn: 4, heightIn: 4, quantity: 200 }],
+}, token);
+```
+
+`built` reports the sheets that were created, how many copies were placed, and
+the catalogue price:
+
+```json
+{
+  "sheets": [{ "name": "Sheet 1", "widthIn": 22.5, "heightIn": 168, "elementCount": 200 }],
+  "placed": 200,
+  "requested": 200,
+  "unplaceable": [],
+  "pricing": { "total": 94.5, "formatted": { "total": "$94.50" } }
+}
+```
+
+Then open `session.builderUrl` as you would for any other build — the shopper
+sees the finished sheet and can adjust it, or go straight to Add to Cart.
+
+Worth knowing:
+
+- **`items` takes several entries**, so one order can mix sizes: a chest print
+  and a sleeve print are packed together rather than onto separate sheets.
+- **Sheet height is chosen, not supplied.** Each sheet is packed at the
+  product's tallest allowed height before another is opened, then shrunk to the
+  smallest height on the ladder that still holds it.
+- **`unplaceable` is not an error.** Artwork wider than the roll comes back
+  there with nothing placed; show it to the shopper rather than treating the
+  call as a failure.
+- **Upload first.** An `assetId` the session has never seen is rejected, since
+  the resulting sheet could not be rendered.
+
 ### 5. Storefront page
 
 ```html

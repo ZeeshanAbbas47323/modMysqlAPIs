@@ -137,6 +137,7 @@ async function nestWholeBuild(
     heights,
     slots: pinnedPerSheet.map((list) => list.map(obstacleFor)),
     options: { ...options, allowScale: false },
+    nest: nestInWorker,
   });
   if (packed.sheets.length === 0 || packed.unplaceable.length > 0) return null;
 

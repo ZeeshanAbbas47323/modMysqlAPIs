@@ -212,6 +212,7 @@ export function usePlacement() {
         heights: snap.heights,
         slots: snap.pinnedPerSheet.map((list) => list.map(obstacleFor)),
         options: nestOptions(),
+        nest: nestInWorker,
       });
 
       commitPacked(packed, specs, snap, failure);
