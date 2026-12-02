@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Transfers By Size — Test Page</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f4f5f7; color: #111;
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header { background: #1f3b5c; color: #fff; padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 19px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .75; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+
+  .card {
+    background: #fff; border: 1px solid #e2e5e9; border-radius: 10px;
+    padding: 16px 18px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  .card h2 .tag {
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px;
+    color: #8a93a0; margin-right: 8px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  label { font-size: 13px; font-weight: 600; color: #47505c; }
+  select, input[type=number], input[type=text] {
+    padding: 8px 10px; font-size: 14px; border: 1px solid #cfd4da;
+    border-radius: 6px; background: #fff;
+  }
+  select { flex: 0 1 340px; }
+  input[type=number] { width: 100px; }
+  button {
+    padding: 8px 16px; font-size: 14px; font-weight: 600; color: #fff;
+    background: #1f3b5c; border: 0; border-radius: 6px; cursor: pointer;
+  }
+  button.ghost { background: #fff; color: #1f3b5c; border: 1px solid #cfd4da; }
+  button:disabled { opacity: .45; cursor: default; }
+  .hint { font-size: 12.5px; color: #6b7480; }
+
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .step {
+    flex: 1 1 170px; background: #fff; border: 1px solid #e2e5e9;
+    border-radius: 8px; padding: 12px 14px;
+  }
+  .step .n { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #8a93a0; }
+  .step .s { font-weight: 600; margin-top: 3px; font-size: 14px; }
+  .step.wait .s { color: #8a93a0; }
+  .step.busy { border-color: #f0b429; background: #fffcf3; }
+  .step.busy .s { color: #b45309; }
+  .step.ok { border-color: #34a853; background: #f3fbf6; }
+  .step.ok .s { color: #1e7e45; }
+  .step.fail { border-color: #e5534b; background: #fef4f3; }
+  .step.fail .s { color: #b42318; }
+
+  table.items { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.items th {
+    text-align: left; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .5px; color: #8a93a0; padding: 0 8px 6px 0; font-weight: 600;
+  }
+  table.items td { padding: 4px 8px 4px 0; vertical-align: middle; }
+  table.items img { width: 40px; height: 40px; object-fit: contain; background: #f4f5f7; border-radius: 4px; }
+
+  #result { display: none; }
+  #result table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  #result td { padding: 6px 0; border-bottom: 1px solid #f0f2f4; }
+  #result td:first-child { color: #6b7480; width: 200px; }
+  #result td:last-child { font-weight: 600; }
+  .sheetline {
+    display: inline-block; background: #eef4fb; border: 1px solid #cfe0f2;
+    border-radius: 5px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 13px;
+  }
+  .warn {
+    background: #fffcf3; border: 1px solid #f0b429; border-radius: 6px;
+    padding: 10px 12px; font-size: 13px; color: #b45309; margin-top: 10px;
+  }
+  pre {
+    margin: 14px 0 0; background: #f7f8fa; border: 1px solid #eceef1;
+    border-radius: 6px; padding: 12px; font-size: 11.5px;
+    max-height: 260px; overflow: auto;
+  }
+  #log {
+    margin-top: 18px; background: #0f1419; color: #7ee2a8;
+    font: 12px/1.65 ui-monospace, "SF Mono", Consolas, monospace;
+    padding: 14px 16px; border-radius: 8px;
+    max-height: 280px; overflow: auto; white-space: pre-wrap;
+  }
+  #log .e { color: #ff8a80; }
+  #log .i { color: #82b1ff; }
+  #log .w { color: #ffd54f; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Transfers By Size — Test Page</h1>
+  <p>Shopper sirf artwork, size aur quantity deta hai — sheet builder khud banata hai. Yeh page wohi 4 API calls dikhata hai jo integration ko karni hain.</p>
+</header>
+
+<main>
+  <div class="steps">
+    <div class="step wait" id="s1"><div class="n">Step 1</div><div class="s">Session</div></div>
+    <div class="step wait" id="s2"><div class="n">Step 2</div><div class="s">Artwork upload</div></div>
+    <div class="step wait" id="s3"><div class="n">Step 3</div><div class="s">Auto build</div></div>
+    <div class="step wait" id="s4"><div class="n">Step 4</div><div class="s">Result</div></div>
+  </div>
+
+  <!-- 1 ─────────────────────────────────────────────────────────────────── -->
+  <div class="card">
+    <h2><span class="tag">Step 1</span>Product chuno</h2>
+    <div class="row">
+      <label for="product">Product</label>
+      <select id="product"><option>Loading…</option></select>
+      <button id="start" type="button" disabled>Session kholo</button>
+    </div>
+    <p class="hint" id="product-info" style="margin:10px 0 0"></p>
+  </div>
+
+  <!-- 2 ─────────────────────────────────────────────────────────────────── -->
+  <div class="card">
+    <h2><span class="tag">Step 2</span>Artwork + size + quantity</h2>
+    <div class="row">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled />
+      <span class="hint">PNG / JPG / WEBP / SVG</span>
+    </div>
+
+    <table class="items" id="items" style="margin-top:14px; display:none">
+      <thead>
+        <tr><th></th><th>Artwork</th><th>Width (in)</th><th>Height (in)</th><th>Qty</th><th></th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="row" style="margin-top:14px">
+      <button id="build" type="button" disabled>Sheet banao</button>
+      <span class="hint">POST /sessions/{id}/auto-build</span>
+    </div>
+  </div>
+
+  <!-- 3 ─────────────────────────────────────────────────────────────────── -->
+  <div class="card" id="result">
+    <h2><span class="tag">Step 4</span>Builder ne sheet bana di</h2>
+    <table id="result-rows"></table>
+    <div id="result-warn"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="open-builder" type="button">Builder mein kholo</button>
+      <span class="hint">Shopper yahan dekh kar adjust kar sakta hai, ya seedha Add to Cart</span>
+    </div>
+    <pre id="result-json"></pre>
+  </div>
+
+  <div id="log"></div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // Builder ka origin. Yeh page builder hi serve karta hai, to same-origin
+  // default theek hai — aur ?api=https://… se override ho sakta hai, taake
+  // local page production ke against bhi chalaya ja sake.
+  var BUILDER = new URLSearchParams(location.search).get("api") || location.origin;
+
+  var logEl = document.getElementById("log");
+  function log(msg, cls) {
+    var line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = "[" + new Date().toTimeString().slice(0, 8) + "] " + msg;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  function step(id, state, text) {
+    var el = document.getElementById(id);
+    el.className = "step " + state;
+    if (text) el.querySelector(".s").textContent = text;
+  }
+
+  log("Test page ready. Builder: " + BUILDER, "i");
+
+  // ── Shared fetch helper ─────────────────────────────────────────────────
+  //
+  // Har /api/v1 error ek hi shakal mein aata hai: { error: { code, message } }.
+  // Wohi message aage phenkte hain, taake asli wajah screen par aa jaye.
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = { "Content-Type": "application/json" };
+    if (session) headers["X-Gang-Sheet-Token"] = session.token;
+    return fetch(BUILDER + path, {
+      method: opts.method || "GET",
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var b = null;
+        try { b = t ? JSON.parse(t) : null; } catch (e) { /* non-JSON */ }
+        if (!r.ok) {
+          throw new Error(
+            (b && b.error && b.error.message) || (r.status + " " + path)
+          );
+        }
+        return b;
+      });
+    });
+  }
+
+  // ── State ───────────────────────────────────────────────────────────────
+  var products = {};
+  var selectedSlug = "";
+  var session = null;   // { id, token, builderUrl }
+  var items = [];       // [{ assetId, name, previewUrl, widthIn, heightIn, quantity }]
+
+  // ── Step 1: product list ────────────────────────────────────────────────
+  var selectEl = document.getElementById("product");
+  var infoEl = document.getElementById("product-info");
+  var startBtn = document.getElementById("start");
+
+  function describe(p) {
+    if (!p) return "";
+    if (!p.sizes || p.sizes.length === 0) {
+      return '⚠️ Is product ki koi sheet size set nahi hai — admin panel mein sizes add karo, warna auto-build chal nahi sakta.';
+    }
+    var h = p.sizes.map(function (s) { return s.heightIn; });
+    return p.widthIn + '" wide · ' + p.sizes.length + " sizes (" +
+      h.slice(0, 5).join(", ") + (h.length > 5 ? ", …" : "") + '")';
+  }
+
+  fetch(BUILDER + "/api/v1/gang-sheet/products")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var list = d.products || [];
+      if (list.length === 0) {
+        selectEl.innerHTML = "<option>No products configured</option>";
+        log("Koi product nahi mila. /admin → Products & Pricing mein banao.", "w");
+        return;
+      }
+      selectEl.innerHTML = list.map(function (p) {
+        return '<option value="' + p.slug + '">' + p.name + "</option>";
+      }).join("");
+      list.forEach(function (p) { products[p.slug] = p; });
+
+      function sync() {
+        selectedSlug = selectEl.value;
+        infoEl.textContent = describe(products[selectedSlug]);
+      }
+      selectEl.addEventListener("change", sync);
+      sync();
+      startBtn.disabled = false;
+      log("Products loaded: " + list.length, "i");
+    })
+    .catch(function (e) {
+      selectEl.innerHTML = "<option>Failed to load</option>";
+      log("Products load nahi hue: " + e.message, "e");
+    });
+
+  // ── Step 1: open a session ──────────────────────────────────────────────
+  //
+  // Production mein yeh call AAPKE server se hogi, handoff token ke saath,
+  // taake customer ki identity session se judi rahe. Guest session ke liye
+  // koi secret nahi chahiye.
+  startBtn.addEventListener("click", function () {
+    startBtn.disabled = true;
+    step("s1", "busy", "Session ban rahi hai…");
+    log("POST /api/v1/gang-sheet/sessions  (productId: " + selectedSlug + ")", "i");
+
+    api("/api/v1/gang-sheet/sessions", {
+      method: "POST",
+      body: { productId: selectedSlug, name: "Transfers by size", quantity: 1 }
+    })
+      .then(function (d) {
+        session = {
+          id: d.session.id,
+          token: d.token,
+          builderUrl: d.session.builderUrl || d.builderUrl
+        };
+        step("s1", "ok", "Session ✓");
+        log("Session id: " + session.id);
+        document.getElementById("file").disabled = false;
+        log("Ab artwork choose karo.", "i");
+      })
+      .catch(function (e) {
+        step("s1", "fail", "Session nahi bani");
+        log(e.message, "e");
+        startBtn.disabled = false;
+      });
+  });
+
+  // ── Step 2: upload artwork ──────────────────────────────────────────────
+  //
+  // Teen chhote steps, bilkul wohi jo gang sheet builder pehle se karta hai:
+  //   presign → PUT (bytes seedha storage ko) → register.
+  document.getElementById("file").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!file || !session) return;
+
+    step("s2", "busy", "Upload ho raha hai…");
+    log("Uploading " + file.name + " (" + Math.round(file.size / 1024) + " KB)", "i");
+
+    var assetId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+    var dims = null;
+    var presign = null;
+
+    readDimensions(file)
+      .then(function (d) {
+        dims = d;
+        log("Image: " + d.naturalWidth + "x" + d.naturalHeight + " px");
+        return api("/api/v1/gang-sheet/sessions/" + session.id + "/assets/presign", {
+          method: "POST",
+          body: { assetId: assetId, contentType: file.type, sizeBytes: file.size }
+        });
+      })
+      .then(function (p) {
+        presign = p;
+        log("Presigned. PUT → storage…");
+        return fetch(p.url, {
+          method: "PUT",
+          headers: p.requiredHeaders,
+          body: file
+        });
+      })
+      .then(function (put) {
+        if (!put.ok) throw new Error("Storage PUT failed (" + put.status + ")");
+        return api("/api/v1/gang-sheet/sessions/" + session.id + "/assets", {
+          method: "POST",
+          body: {
+            id: assetId,
+            s3Key: presign.s3Key,
+            name: file.name,
+            mimeType: file.type,
+            naturalWidth: dims.naturalWidth,
+            naturalHeight: dims.naturalHeight,
+            sizeBytes: file.size,
+            createdAt: Date.now()
+          }
+        });
+      })
+      .then(function () {
+        // Default size: artwork ka aspect ratio rakhte hue 4" chaura.
+        var ratio = dims.naturalHeight / dims.naturalWidth;
+        items.push({
+          assetId: assetId,
+          name: file.name,
+          previewUrl: dims.previewUrl,
+          widthIn: 4,
+          heightIn: Math.round(4 * ratio * 100) / 100,
+          quantity: 10
+        });
+        renderItems();
+        step("s2", "ok", items.length + " artwork ✓");
+        document.getElementById("build").disabled = false;
+        log("Registered. Size aur quantity set karo, phir 'Sheet banao'.", "i");
+      })
+      .catch(function (e) {
+        step("s2", "fail", "Upload fail");
+        log(e.message, "e");
+      });
+  });
+
+  /** Browser se hi natural pixel dimensions nikal lete hain. */
+  function readDimensions(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        resolve({ naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, previewUrl: url });
+      };
+      img.onerror = function () { reject(new Error("Image padhi nahi ja saki.")); };
+      img.src = url;
+    });
+  }
+
+  function renderItems() {
+    var table = document.getElementById("items");
+    var body = table.querySelector("tbody");
+    body.innerHTML = "";
+    items.forEach(function (it, i) {
+      var tr = body.insertRow();
+      tr.insertCell().innerHTML = '<img src="' + it.previewUrl + '" alt="" />';
+      tr.insertCell().textContent = it.name;
+      tr.insertCell().innerHTML = numInput(i, "widthIn", it.widthIn, 0.25);
+      tr.insertCell().innerHTML = numInput(i, "heightIn", it.heightIn, 0.25);
+      tr.insertCell().innerHTML = numInput(i, "quantity", it.quantity, 1);
+      var rm = document.createElement("button");
+      rm.className = "ghost";
+      rm.textContent = "Remove";
+      rm.addEventListener("click", function () {
+        items.splice(i, 1);
+        renderItems();
+        document.getElementById("build").disabled = items.length === 0;
+      });
+      tr.insertCell().appendChild(rm);
+    });
+    table.style.display = items.length ? "table" : "none";
+  }
+
+  function numInput(index, field, value, stepSize) {
+    return '<input type="number" min="' + stepSize + '" step="' + stepSize +
+      '" value="' + value + '" data-i="' + index + '" data-f="' + field + '" />';
+  }
+
+  document.getElementById("items").addEventListener("input", function (ev) {
+    var el = ev.target;
+    if (el.tagName !== "INPUT") return;
+    var n = parseFloat(el.value);
+    if (!isFinite(n) || n <= 0) return;
+    items[Number(el.dataset.i)][el.dataset.f] = n;
+  });
+
+  // ── Step 3: auto build ──────────────────────────────────────────────────
+  document.getElementById("build").addEventListener("click", function () {
+    if (!session || items.length === 0) return;
+    var btn = this;
+    btn.disabled = true;
+    step("s3", "busy", "Nest ho raha hai…");
+    step("s4", "wait", "Result");
+    document.getElementById("result").style.display = "none";
+
+    var payload = {
+      items: items.map(function (it) {
+        return {
+          assetId: it.assetId,
+          widthIn: it.widthIn,
+          heightIn: it.heightIn,
+          quantity: Math.round(it.quantity)
+        };
+      })
+    };
+    log("POST /sessions/" + session.id + "/auto-build", "i");
+    log("  " + JSON.stringify(payload.items));
+
+    var t0 = Date.now();
+    api("/api/v1/gang-sheet/sessions/" + session.id + "/auto-build", {
+      method: "POST",
+      body: payload
+    })
+      .then(function (d) {
+        step("s3", "ok", "Nest ✓ (" + (Date.now() - t0) + "ms)");
+        showResult(d);
+      })
+      .catch(function (e) {
+        step("s3", "fail", "Auto build fail");
+        log(e.message, "e");
+      })
+      .finally(function () { btn.disabled = false; });
+  });
+
+  function showResult(d) {
+    step("s4", "busy", "Result");
+
+    var sheets = d.sheets.map(function (s) {
+      return '<span class="sheetline">' + s.widthIn + '" × ' + s.heightIn +
+        '" — ' + s.elementCount + " copies</span>";
+    }).join("");
+
+    var rows = [
+      ["Sheets", sheets],
+      ["Copies placed", d.placed + " of " + d.requested],
+      ["Price per set", d.pricing.formatted.discountedUnitPrice],
+      ["Total", d.pricing.formatted.total],
+      ["Revision", String(d.revision)]
+    ];
+    if (d.stats && d.stats.printLengthLabel) {
+      rows.splice(2, 0, ["Print length", d.stats.printLengthLabel]);
+    }
+
+    var t = document.getElementById("result-rows");
+    t.innerHTML = "";
+    rows.forEach(function (r) {
+      var tr = t.insertRow();
+      tr.insertCell().textContent = r[0];
+      tr.insertCell().innerHTML = r[1];
+    });
+
+    // Jo fit nahi hua wo failure nahi hai — shopper ko dikhana chahiye.
+    var warn = document.getElementById("result-warn");
+    warn.innerHTML = "";
+    if (d.unplaceable && d.unplaceable.length) {
+      var missed = d.unplaceable.reduce(function (n, u) { return n + u.quantity; }, 0);
+      warn.innerHTML = '<div class="warn">' + missed +
+        " copies fit nahi hue — artwork roll se chaura hai ya sheet ladder chhoti hai.</div>";
+      log(missed + " copies unplaceable", "w");
+    }
+
+    document.getElementById("result-json").textContent = JSON.stringify(d, null, 2);
+    document.getElementById("result").style.display = "block";
+    document.getElementById("result").scrollIntoView({ behavior: "smooth" });
+
+    step("s4", "ok", "Result ✓");
+    log("Sheets: " + d.sheets.map(function (s) {
+      return s.widthIn + "x" + s.heightIn + '"';
+    }).join(", ") + " · total " + d.pricing.formatted.total, "i");
+    log("TEST PASS — artwork se sheet ban gayi.", "i");
+  }
+
+  document.getElementById("open-builder").addEventListener("click", function () {
+    if (!session) return;
+    var url = session.builderUrl ||
+      (BUILDER + "/builder?session=" + session.id + "&token=" + encodeURIComponent(session.token));
+    window.open(url, "_blank", "noopener");
+  });
+})();
+</script>
+</body>
+</html>

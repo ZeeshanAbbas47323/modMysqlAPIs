@@ -80,6 +80,15 @@ export const POST = handle<Ctx>(async (req, { params }) => {
   const replace = v.bool(body.replace, "replace", true);
   const product = await resolveProduct(session.productId);
   const heights = allowedHeights(product);
+  if (heights.length === 0) {
+    // Without a ladder there is no height to pack to, and the packer would
+    // report every item as too large — which points at the artwork rather than
+    // at the product that is actually missing its sizes.
+    throw new ApiError(
+      "not_configured",
+      `Product "${product.slug}" has no sheet sizes yet. Add at least one size in the admin catalogue before building.`
+    );
+  }
 
   const built = await computeAutoBuild(specs, {
     sheetWidth: product.widthIn,

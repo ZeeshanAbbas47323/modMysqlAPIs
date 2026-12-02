@@ -52,6 +52,9 @@ function formulaFor(widthIn: number, heightIn: number, rate: number, minCents: n
   return Math.max(minCents, Math.round(widthIn * heightIn * rate * 100));
 }
 
+/** Stands in for a product that is being composed and not yet saved. */
+const NEW_ID = "__new__";
+
 const BLANK: Omit<Product, "id"> = {
   slug: "",
   name: "",
@@ -102,6 +105,10 @@ export default function ProductsPanel() {
 
   // Editing works on a local copy so nothing is written until Save.
   useEffect(() => {
+    // "__new__" is a product being composed, not one in the list. Looking it up
+    // would find nothing and blank the draft that startNew() just set — which
+    // is why the New product form never appeared.
+    if (selectedId === NEW_ID) return;
     const found = products.find((p) => p.id === selectedId);
     setDraft(found ? structuredClone(found) : null);
   }, [selectedId, products]);
@@ -136,7 +143,7 @@ export default function ProductsPanel() {
     setError(null);
     setNotice(null);
     try {
-      const isNew = draft.id === "__new__";
+      const isNew = draft.id === NEW_ID;
       const body = {
         slug: draft.slug,
         name: draft.name,
@@ -181,7 +188,7 @@ export default function ProductsPanel() {
   };
 
   const remove = async () => {
-    if (!draft || draft.id === "__new__") return;
+    if (!draft || draft.id === NEW_ID) return;
     if (!confirm(`Delete “${draft.name}”? Existing orders keep their price.`)) return;
     setSaving(true);
     try {
@@ -197,8 +204,8 @@ export default function ProductsPanel() {
   };
 
   const startNew = () => {
-    setDraft({ ...structuredClone(BLANK), id: "__new__" } as Product);
-    setSelectedId("__new__");
+    setDraft({ ...structuredClone(BLANK), id: NEW_ID } as Product);
+    setSelectedId(NEW_ID);
     setNotice(null);
     setError(null);
   };
@@ -238,7 +245,7 @@ export default function ProductsPanel() {
               </button>
             </li>
           ))}
-          {selectedId === "__new__" && (
+          {selectedId === NEW_ID && (
             <li className="rounded bg-surface-3 px-3 py-2 text-xs text-white">
               New product…
             </li>
@@ -544,7 +551,7 @@ export default function ProductsPanel() {
               >
                 {saving ? "Saving…" : "Save product"}
               </button>
-              {draft.id !== "__new__" && (
+              {draft.id !== NEW_ID && (
                 <button
                   type="button"
                   onClick={remove}
