@@ -1,0 +1,15 @@
+{
+  "name": "gangsheet-render-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Rasterises gang sheets off the shopper's device. Polls the app for jobs, renders, writes straight to Bunny storage.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "selftest": "node src/selftest.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.60"
+  }
+}

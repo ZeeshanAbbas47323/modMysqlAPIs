@@ -251,3 +251,36 @@ export type GangSheetProductRow = typeof gangSheetProducts.$inferSelect;
 export type GangSheetProductSizeRow = typeof gangSheetProductSizes.$inferSelect;
 export type GangSheetProductTierRow = typeof gangSheetProductTiers.$inferSelect;
 export type GangSheetCustomerAssetRow = typeof gangSheetCustomerAssets.$inferSelect;
+
+/**
+ * One server-side render of a gang sheet — the hand-off between the app and the
+ * render server.
+ *
+ * The render server has no database access; it claims and reports jobs over an
+ * internal HTTP endpoint, so MySQL stays reachable only from the app server.
+ */
+export const renderJobs = mysqlTable("render_jobs", {
+  id: id(),
+  /** Order this render belongs to; also the storage prefix for its files. */
+  orderId: varchar("order_id", { length: 64 }).notNull().unique(),
+  sessionId: char("session_id", { length: 36 }),
+  userId: char("user_id", { length: 36 }),
+  status: mysqlEnum("status", ["queued", "running", "done", "failed"])
+    .notNull()
+    .default("queued"),
+  /** Self-contained render instructions — see RenderPayload. */
+  payload: json("payload").notNull().$type<unknown>(),
+  /** [{ name, format, s3Key, sizeBytes }] once the render finishes. */
+  artifacts: json("artifacts").$type<unknown>(),
+  progress: int("progress").notNull().default(0),
+  stage: varchar("stage", { length: 64 }),
+  error: text("error"),
+  attempts: int("attempts").notNull().default(0),
+  workerId: varchar("worker_id", { length: 64 }),
+  claimedAt: timestamp("claimed_at"),
+  /** A running job that stops reporting past the timeout is requeued. */
+  heartbeatAt: timestamp("heartbeat_at"),
+  finishedAt: timestamp("finished_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
