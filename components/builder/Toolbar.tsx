@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useExport } from "@/hooks/useExport";
 import { usePersistence } from "@/hooks/usePersistence";
 import { isDownloadOnlyProduct } from "@/lib/productModes";
 import { useBuilder } from "@/lib/store";
@@ -181,6 +182,42 @@ export default function Toolbar() {
   const setShowAuthModal = useBuilder((s) => s.setShowAuthModal);
   // Some products are built through the API and downloaded, never carted.
   const downloadOnly = useBuilder((s) => isDownloadOnlyProduct(s.product?.slug));
+  const productDpi = useBuilder((s) => s.product?.dpi);
+  const activeSheetName = useBuilder(
+    (s) => s.sheets.find((sh) => sh.id === s.activeSheetId)?.name
+  );
+  const { runExport } = useExport();
+  const [exporting, setExporting] = useState(false);
+
+  /**
+   * One click, one file.
+   *
+   * The sheet arrived from the auto-build API already finished, so there is
+   * nothing left for the shopper to decide: no format to pick, no layout to
+   * check. The settings below are the production defaults — PNG at the
+   * product's own DPI, transparent, no crop marks.
+   *
+   * This deliberately skips the Quality Check dialog, and with it the rights
+   * acknowledgement that the standalone builder asks for. That gate has to be
+   * covered wherever this product is sold instead.
+   */
+  const exportNow = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await runExport({
+        format: "png",
+        dpi: productDpi ?? 300,
+        cropMarks: false,
+        includeBleed: false,
+        // Production files stay transparent; the background is a preview aid.
+        includeBackground: false,
+        name: activeSheetName?.trim() || "gangsheet",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
   const { configured: authConfigured, email } = useAuth();
   // NEW: when the builder is opened from modfirst.com it runs API-driven and the
   // Export button becomes Add to Cart. Standalone loads leave this false and the
@@ -332,9 +369,21 @@ export default function Toolbar() {
     )
   ) : null;
 
-  // Download-only products take the standalone Export path even when the
-  // builder was opened from the storefront.
-  const primaryCta = apiDriven && !downloadOnly ? (
+  // Download-only products export straight to a file, even when the builder
+  // was opened from the storefront.
+  const primaryCta = downloadOnly ? (
+    <button
+      type="button"
+      onClick={() => void exportNow()}
+      disabled={exporting}
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded bg-accent px-3 text-xs font-semibold text-black transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-8"
+    >
+      {Icon.export}
+      <span className="hidden sm:inline">
+        {exporting ? "Exporting…" : "Export"}
+      </span>
+    </button>
+  ) : apiDriven ? (
     <button
       type="button"
       onClick={() => setAddToCartOpen(true)}
