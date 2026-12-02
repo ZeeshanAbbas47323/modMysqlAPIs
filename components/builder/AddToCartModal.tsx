@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAddToCart } from "@/hooks/useAddToCart";
+import type { PriceBreakdownDto } from "@/lib/api/gangSheetClient";
 import { listenToParent, readEmbedContext } from "@/lib/embed";
 import { runQualityChecks } from "@/lib/export/quality";
 import { calculatePrice, formatMoney } from "@/lib/presets";
@@ -16,10 +17,10 @@ import { useGangSheetContext } from "./GangSheetSessionProvider";
 // modfirst.com cart instead of downloading it. ExportModal is left untouched
 // and still serves the standalone builder.
 //
-// The price shown here is calculatePrice() from lib/presets.ts — the same
-// function the server uses to price the cart item, so the number the shopper
-// sees is the number they are charged. The server recomputes it regardless; the
-// client figure is a preview, never the source of truth.
+// The price shown here comes from the session's own pricing endpoint, so the
+// number the shopper sees is the number the catalogue will charge — including
+// any fixed per-size price set in the admin panel. The server recomputes it on
+// finalize regardless; this is a quote, never the source of truth.
 
 const DPI_CHOICES = [150, 300, 600];
 
@@ -103,8 +104,55 @@ export default function AddToCartModal() {
 
   const totals = useMemo(() => projectTotals(sheets), [sheets]);
 
-  // Per-sheet price, summed — the composition the server performs too.
-  const price = useMemo(() => {
+  /**
+   * The price the server will actually charge.
+   *
+   * This used to be calculatePrice() from lib/presets.ts, computed here in the
+   * browser. That function only knows the built-in formula (area x rate, with
+   * the built-in discount ladder) — it cannot see the product's own rate, its
+   * quantity tiers, or the fixed per-size price an admin sets in the catalogue.
+   * So a 22.5x24 sheet always quoted $7.56 no matter what the product said,
+   * while finalize charged the catalogue price: the shopper was shown one
+   * number and billed another.
+   *
+   * The session pricing endpoint runs the catalogue-aware calculation, so it is
+   * asked instead of guessed.
+   */
+  const [serverPrice, setServerPrice] = useState<PriceBreakdownDto | null>(null);
+  const [pricePending, setPricePending] = useState(false);
+
+  useEffect(() => {
+    if (!addToCartOpen || !client) return;
+    let cancelled = false;
+    setPricePending(true);
+    // Debounced: quantity is a spinner, and the sheet list changes as the
+    // shopper edits behind the dialog.
+    const timer = setTimeout(async () => {
+      try {
+        // Price what the server holds, so the quote matches the saved sheets
+        // rather than edits still sitting in the browser.
+        await flush();
+        const { pricing } = await client.getPricing(quantity);
+        if (!cancelled) setServerPrice(pricing);
+      } catch {
+        // Leave the last good quote on screen; the Add to Cart response is
+        // still authoritative, and submitting is not blocked by this failing.
+        if (!cancelled) setServerPrice(null);
+      } finally {
+        if (!cancelled) setPricePending(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [addToCartOpen, client, quantity, sheets, flush]);
+
+  /**
+   * Shown while the server has not answered yet. Standalone builds (no session)
+   * have no catalogue to consult and legitimately use this.
+   */
+  const localEstimate = useMemo(() => {
     let unit = 0;
     let discounted = 0;
     let total = 0;
@@ -118,6 +166,15 @@ export default function AddToCartModal() {
     }
     return { unit, discounted, total, discount };
   }, [sheets, quantity]);
+
+  const price = serverPrice
+    ? {
+        unit: serverPrice.unitPrice,
+        discounted: serverPrice.discountedUnitPrice,
+        total: serverPrice.total,
+        discount: serverPrice.discount,
+      }
+    : localEstimate;
 
   if (!active || !addToCartOpen) return null;
 
@@ -340,7 +397,13 @@ export default function AddToCartModal() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-400">Price per set</span>
-                  <span className="tabular-nums text-gray-100">
+                  {/* Dimmed while the catalogue price is being fetched, so a
+                      figure that is about to change does not read as final. */}
+                  <span
+                    className={`tabular-nums text-gray-100 transition-opacity ${
+                      pricePending ? "opacity-50" : ""
+                    }`}
+                  >
                     {price.discount > 0 ? (
                       <>
                         <span className="mr-1.5 text-gray-500 line-through">
