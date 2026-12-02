@@ -102,7 +102,18 @@ export async function packItemsIntoSheets({
     });
 
     const overflow = new Set(res.overflowIds);
-    remaining = remaining.filter((i) => overflow.has(i.id));
+    const next = remaining.filter((i) => overflow.has(i.id));
+
+    // A pass that leaves the queue no shorter will never finish it, so stop
+    // rather than open sheets until MAX_SHEETS. This fires when item ids are
+    // not unique: overflowIds is matched by id, so copies sharing one are
+    // indistinguishable and every copy looks overflowed. Capping it silently
+    // produced 40 sheets and 960 copies for an order of 50.
+    if (next.length >= remaining.length) {
+      return { sheets: out, unplaceable: next.map((i) => i.id) };
+    }
+
+    remaining = next;
     slotIndex++;
   }
 

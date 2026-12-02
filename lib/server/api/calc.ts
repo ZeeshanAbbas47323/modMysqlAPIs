@@ -478,9 +478,19 @@ export interface AutoBuildResult {
   stats: { sheetCount: number; placed: number; requested: number };
 }
 
-/** The builder encodes a spec's index in the nest item id; mirror that here. */
-const specItemId = (index: number) => `s#${index}`;
-const specIndexOf = (id: string) => Number(id.slice(2));
+/**
+ * Item ids carry their spec's index AND a unique suffix, mirroring
+ * hooks/usePlacement.ts exactly.
+ *
+ * The suffix is load-bearing, not decoration. packItemsIntoSheets() decides
+ * what still needs a sheet with `overflowIds.has(item.id)`, so copies sharing
+ * an id are indistinguishable there: one copy overflowing marks every copy as
+ * overflowed, the remaining list never shrinks, and the packer keeps opening
+ * sheets until it hits MAX_SHEETS — 40 sheets and 960 copies for an order of
+ * 50.
+ */
+const specItemId = (index: number) => `s${index}#${crypto.randomUUID()}`;
+const specIndexOf = (id: string) => parseInt(id.slice(1).split("#")[0], 10);
 
 /**
  * Lay out copies of one or more designs across as many sheets as they need.
