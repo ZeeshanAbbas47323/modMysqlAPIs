@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersistence } from "@/hooks/usePersistence";
+import { isDownloadOnlyProduct } from "@/lib/productModes";
 import { useBuilder } from "@/lib/store";
 import { signOut } from "@/lib/auth-client";
 import type { Unit } from "@/lib/types";
@@ -178,6 +179,8 @@ export default function Toolbar() {
   const setShowQualityCheck = useBuilder((s) => s.setShowQualityCheck);
   const setShowExportHistory = useBuilder((s) => s.setShowExportHistory);
   const setShowAuthModal = useBuilder((s) => s.setShowAuthModal);
+  // Some products are built through the API and downloaded, never carted.
+  const downloadOnly = useBuilder((s) => isDownloadOnlyProduct(s.product?.slug));
   const { configured: authConfigured, email } = useAuth();
   // NEW: when the builder is opened from modfirst.com it runs API-driven and the
   // Export button becomes Add to Cart. Standalone loads leave this false and the
@@ -329,7 +332,9 @@ export default function Toolbar() {
     )
   ) : null;
 
-  const primaryCta = apiDriven ? (
+  // Download-only products take the standalone Export path even when the
+  // builder was opened from the storefront.
+  const primaryCta = apiDriven && !downloadOnly ? (
     <button
       type="button"
       onClick={() => setAddToCartOpen(true)}
