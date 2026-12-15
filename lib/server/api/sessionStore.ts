@@ -3,9 +3,9 @@ import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { getSession } from "@/lib/server/auth";
 import { getDb, isDbConfigured } from "@/lib/server/db";
 import { gangSheetSessions, type GangSheetSessionRow } from "@/lib/server/schema";
-import { DEFAULT_SHEET, SHEET_WIDTH_IN } from "@/lib/presets";
+import { DEFAULT_SHEET, normalizeHeight, SHEET_WIDTH_IN } from "@/lib/presets";
 import type { Sheet, SheetConfig } from "@/lib/types";
-import { allowedHeights, type Product } from "./products";
+import { allowedHeights, normalizeHeightFor, type Product } from "./products";
 import { ApiError } from "./errors";
 import { verifyHandoffToken, type HandoffClaims } from "./handoff";
 import * as v from "./validate";
@@ -66,12 +66,30 @@ function hashToken(token: string): string {
  * session opens on a 43" sheet. With no product it reproduces the original
  * hardcoded defaults exactly.
  */
-export function emptyState(product?: Product): SessionState {
+/**
+ * The blank sheet a new session starts on.
+ *
+ * `requestedHeightIn` is the size the shopper already chose and is being
+ * charged for on the storefront. Without it the session opened on the smallest
+ * size regardless, so someone who paid for a 60" sheet designed on a 24" one.
+ * It is snapped to a size the product actually sells rather than trusted
+ * outright — the caller's ladder and ours can drift.
+ */
+export function emptyState(
+  product?: Product,
+  requestedHeightIn?: number
+): SessionState {
   const widthIn = product?.widthIn ?? SHEET_WIDTH_IN;
   const heights = product ? allowedHeights(product) : [];
   // Open on the product's smallest size — the cheapest thing the shopper can
   // buy — falling back to the builder's own default when there is no product.
-  const heightIn = heights.length > 0 ? heights[0] : DEFAULT_SHEET.heightIn;
+  const fallback = heights.length > 0 ? heights[0] : DEFAULT_SHEET.heightIn;
+  const heightIn =
+    requestedHeightIn === undefined
+      ? fallback
+      : product
+        ? normalizeHeightFor(product, requestedHeightIn)
+        : normalizeHeight(requestedHeightIn);
 
   return {
     sheets: [
@@ -118,6 +136,12 @@ export interface CreateSessionInput {
   state?: SessionState;
   /** Product the storefront opened the builder for. Omit for the default. */
   product?: Product;
+  /**
+   * Sheet height the shopper picked on the storefront, in inches. Snapped to a
+   * size the product sells; ignored when `state` is supplied, since that is a
+   * build being restored rather than started.
+   */
+  heightIn?: number;
 }
 
 export interface CreatedSession {
@@ -142,7 +166,7 @@ export async function createSession(
 
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
   const id = crypto.randomUUID();
-  const state = input.state ?? emptyState(input.product);
+  const state = input.state ?? emptyState(input.product, input.heightIn);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
   await getDb().insert(gangSheetSessions).values({

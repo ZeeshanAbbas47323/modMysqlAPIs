@@ -2,6 +2,7 @@ import { publicOrigin } from "@/lib/server/api/origin";
 import { corsHeaders, preflight } from "@/lib/server/api/cors";
 import { handle, ok } from "@/lib/server/api/errors";
 import { findProduct } from "@/lib/server/api/products";
+import { resolveRequestedSize } from "@/lib/server/api/sessionSize";
 import { presentSession, revisionHeader } from "@/lib/server/api/present";
 import { rateLimit } from "@/lib/server/api/rateLimit";
 import {
@@ -24,7 +25,15 @@ export const dynamic = "force-dynamic";
 //   handoffToken  signed token from modfirst.com identifying the customer
 //   name          initial sheet name
 //   quantity      copies of the finished gang sheet (default 1)
+//   widthIn       roll width the storefront quoted — checked, never applied
+//   heightIn      sheet length the shopper chose and is paying for
 //   state         { sheets, assets } to resume from — omit for a blank sheet
+//
+// The size fields are advisory and never fail the call: anything missing or
+// out of range falls back to the product's own default, and `size` in the
+// response says which dimensions the session actually opened on, with a note
+// whenever that differs from what was asked for. Silently opening a 24" sheet
+// for a shopper who paid for 60" was the whole problem.
 //
 // Not idempotent by design: each call opens a distinct build. Callers that want
 // to resume should store the returned id + token and GET the session instead.
@@ -51,8 +60,11 @@ export const POST = handle(async (req: Request) => {
   const productRef = v.optStr(body.productId ?? body.product, "productId", 120);
   const product = productRef ? await findProduct(productRef) : undefined;
 
+  const size = resolveRequestedSize(body, product, state !== undefined);
+
   const { session, token, claims } = await createSession({
     product,
+    heightIn: size.requestedHeightIn,
     handoffToken: v.optStr(body.handoffToken, "handoffToken", 4096),
     origin: req.headers.get("origin") ?? undefined,
     name: v.optStr(body.name, "name", v.LIMITS.maxNameLength),
@@ -79,6 +91,16 @@ export const POST = handle(async (req: Request) => {
       // The bearer token is shown exactly once — store it client-side.
       token,
       builderUrl,
+      // What the caller asked for versus what the session opened on, so a
+      // mismatch is visible rather than discovered on the printed sheet.
+      size: {
+        requested: size.requested,
+        applied: {
+          widthIn: session.state.sheets[0]?.config.widthIn ?? null,
+          heightIn: session.state.sheets[0]?.config.heightIn ?? null,
+        },
+        notices: size.notices,
+      },
       // Echoed so the storefront can correlate its own records.
       reference: claims?.reference ?? null,
       expiresAt: new Date(session.expiresAt).toISOString(),

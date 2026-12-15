@@ -82,6 +82,53 @@ On the **modfirst.com** host: the same `STORE_HANDOFF_SECRET` and
 > (`next.config.mjs`). An origin missing from that list cannot frame the builder
 > at all — this is the first thing to check if the iframe renders blank.
 
+### 2b. Pass the sheet size the shopper chose
+
+Send the selected size when opening a session, or the builder opens on the
+product's smallest sheet and the shopper designs on a size they are not paying
+for:
+
+```json
+{
+  "productId": "build-your-own-gangsheet",
+  "quantity": 1,
+  "widthIn": 22.5,
+  "heightIn": 60
+}
+```
+
+Both fields are optional and neither can fail the call — an integration that
+sends nothing, or sends something unusable, still gets a session on the
+product's default size.
+
+The response says what the session actually opened on:
+
+```json
+"size": {
+  "requested": { "widthIn": 22, "heightIn": 61 },
+  "applied":   { "widthIn": 22.5, "heightIn": 72 },
+  "notices": [
+    "widthIn 22\" does not match this product's roll width; the session uses 22.5\".",
+    "heightIn 61\" is not a size this product offers; the nearest, 72\", was used."
+  ]
+}
+```
+
+- **`heightIn` is snapped to a size the product sells**, so the two ladders can
+  drift without producing an unsellable sheet. Below the smallest it opens on
+  the smallest, above the largest on the largest.
+- **`widthIn` is checked, not applied.** The roll a product prints on belongs to
+  the product; a session cannot open on a width the press does not run. Send it
+  anyway — a mismatch comes back in `notices` instead of going unnoticed.
+- **Each product has its own roll width and its own sizes**, both already in
+  `GET /api/v1/gang-sheet/products`. Read them from there rather than assuming
+  22.5"; today the catalogue also has 43" and 22" products.
+- **`notices` is advisory.** It is empty when everything was honoured, and the
+  call succeeds either way.
+
+Sending `state` (restoring a saved build) ignores both fields — those sheets
+keep the sizes they were saved with.
+
 ### 3. Exported sheets carry an identification strip
 
 Every exported PNG and PDF now has a strip above the sheet carrying the order
