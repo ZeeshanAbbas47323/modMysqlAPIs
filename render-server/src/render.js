@@ -107,6 +107,68 @@ function drawHeader(ctx, text, widthIn, dpi) {
   ctx.restore();
 }
 
+/** PNG chunks that decide how the image looks. Everything else is metadata. */
+const PNG_STRUCTURAL = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+const PNG_COLOUR = new Set(["gAMA", "cHRM", "sRGB", "iCCP"]);
+
+/**
+ * Rebuild a PNG with only the chunks named in `keep`.
+ *
+ * Decoders are supposed to skip ancillary chunks they do not recognise, and
+ * browsers do. This one does not: a PNG carrying C2PA Content Credentials — a
+ * `caBX` chunk, which Photoshop, Firefly and Canva all add now — makes it give
+ * up and report "Invalid SVG image", because it falls through to the SVG
+ * parser. That is ordinary customer artwork, so it has to be handled rather
+ * than rejected.
+ *
+ * Returns null when the bytes are not a PNG, or when there is nothing to drop.
+ */
+function stripPngChunks(buf, keep) {
+  const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (buf.length < 8 || !buf.subarray(0, 8).equals(SIG)) return null;
+
+  const parts = [buf.subarray(0, 8)];
+  let dropped = 0;
+  let i = 8;
+  while (i + 12 <= buf.length) {
+    const len = buf.readUInt32BE(i);
+    const type = buf.toString("ascii", i + 4, i + 8);
+    const end = i + 12 + len;
+    if (end > buf.length) return null; // truncated; leave it to the decoder
+    if (keep.has(type)) parts.push(buf.subarray(i, end));
+    else dropped++;
+    if (type === "IEND") break;
+    i = end;
+  }
+  return dropped > 0 ? Buffer.concat(parts) : null;
+}
+
+/**
+ * Decode one asset, working around decoders that reject metadata they could
+ * have ignored. The original bytes are tried first, so a normal image costs
+ * nothing extra.
+ */
+async function decodeImage(bytes, assetId) {
+  try {
+    return await loadImage(bytes);
+  } catch (first) {
+    // Drop metadata but keep the chunks that affect colour.
+    const keepColour = new Set([...PNG_STRUCTURAL, ...PNG_COLOUR]);
+    for (const keep of [keepColour, PNG_STRUCTURAL]) {
+      const retry = stripPngChunks(bytes, keep);
+      if (!retry) continue;
+      try {
+        return await loadImage(retry);
+      } catch {
+        // try the next, stricter pass
+      }
+    }
+    throw new Error(
+      `asset "${assetId}" could not be decoded (${bytes.length} bytes): ${first.message}`
+    );
+  }
+}
+
 /** Fetch every image the sheet references, once. */
 async function loadAssets(payload, needed) {
   const images = new Map();
@@ -119,7 +181,7 @@ async function loadAssets(payload, needed) {
       } catch (err) {
         throw new Error(`asset "${asset.id}" could not be read from storage: ${err.message}`);
       }
-      images.set(asset.id, await loadImage(bytes));
+      images.set(asset.id, await decodeImage(bytes, asset.id));
     })
   );
   return images;
