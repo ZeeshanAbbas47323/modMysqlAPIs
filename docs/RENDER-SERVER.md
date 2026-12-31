@@ -203,6 +203,38 @@ sudo -u gangsheet pm2 start src/index.js --name gangsheet-render
 sudo -u gangsheet pm2 save
 ```
 
+### Queuing a render
+
+Two endpoints sit in front of the queue, both on the session's own bearer
+token:
+
+```
+POST /api/v1/gang-sheet/sessions/{id}/render     { "orderId": "GS-7X4K2M9" }
+  -> 202 { job: { id, orderId, status: "queued", progress: 0 } }
+
+GET  /api/v1/gang-sheet/sessions/{id}/render?orderId=GS-7X4K2M9
+  -> { job: { status, progress, stage, error }, files: [{ name, url }] }
+```
+
+`POST` is idempotent on `orderId`: pressing the button twice, or retrying a
+request that timed out, returns the job already running rather than rendering
+the same sheets again. `files` carries short-lived download URLs once the job
+is done, and is empty until then.
+
+The request body is a few hundred bytes — a two-sheet order measured 717 — in
+place of the tens of megabytes a browser-rendered file had to upload. That is
+the point of the whole pipeline: the print file never travels on the shopper's
+connection.
+
+The payload the worker receives is built from the session but self-contained:
+the shopper can keep editing, or abandon the session, and the file that comes
+out is still the sheet they pressed the button on.
+
+Optional in the body: `dpi` (default: the product's), `formats` (default
+`["png"]`), `name`, `includeBackground`, `cropMarks`, `includeBleed`. PDF is
+accepted but the worker reports it as unsupported for now rather than quietly
+producing something different.
+
 ### Fonts, in practice
 
 `Fonts/` holds a few non-font files (a `.txt`, a `.png`), so the count loaded is
