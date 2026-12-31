@@ -169,7 +169,7 @@ export async function claimNextJob(
     if (!candidate) return null;
 
     const now = new Date();
-    const res = await db
+    await db
       .update(renderJobs)
       .set({
         status: "running",
@@ -182,14 +182,19 @@ export async function claimNextJob(
       // The status check is what makes the claim exclusive.
       .where(and(eq(renderJobs.id, candidate.id), eq(renderJobs.status, "queued")));
 
-    const changed = (res as unknown as { rowsAffected?: number }).rowsAffected ?? 0;
-    if (changed === 0) continue; // another worker got there first — try the next
-
     const [row] = await db
       .select()
       .from(renderJobs)
       .where(eq(renderJobs.id, candidate.id))
       .limit(1);
+
+    // Whether the claim landed is read back from the row rather than from the
+    // update's return value: drivers disagree about what they report there, and
+    // guessing wrong is silent — the job flips to running, nothing is handed to
+    // a worker, and it cycles between running and queued forever.
+    if (!row || row.status !== "running" || row.workerId !== workerId) {
+      continue; // another worker got there first — try the next
+    }
 
     // A job that keeps being claimed and never finishes is poison; stop it from
     // occupying the queue forever.
@@ -233,7 +238,21 @@ export async function completeJob(
   workerId: string,
   artifacts: RenderArtifact[]
 ): Promise<void> {
-  const res = await getDb()
+  const db = getDb();
+  // Check the claim before writing, for the same reason the claim itself reads
+  // the row back: the update's return value is not a reliable count here.
+  const [before] = await db
+    .select({ workerId: renderJobs.workerId })
+    .from(renderJobs)
+    .where(eq(renderJobs.id, jobId))
+    .limit(1);
+  if (!before || before.workerId !== workerId) {
+    // The claim was taken away (worker was presumed dead). Say so rather than
+    // letting the worker believe it delivered.
+    throw new ApiError("conflict", "This job is no longer claimed by that worker.");
+  }
+
+  await db
     .update(renderJobs)
     .set({
       status: "done",
@@ -245,11 +264,6 @@ export async function completeJob(
       heartbeatAt: new Date(),
     })
     .where(and(eq(renderJobs.id, jobId), eq(renderJobs.workerId, workerId)));
-  if (((res as unknown as { rowsAffected?: number }).rowsAffected ?? 0) === 0) {
-    // The claim was taken away (worker was presumed dead). Say so rather than
-    // letting the worker believe it delivered.
-    throw new ApiError("conflict", "This job is no longer claimed by that worker.");
-  }
 }
 
 /**
