@@ -31,6 +31,8 @@ export function buildRenderPayload(
 
   return {
     orderId: req.orderId,
+    // Must match the prefix finalize validates against.
+    prefix: `gang-sheets/${session.id}/orders/${req.orderId}`,
     dpi: req.dpi ?? product?.dpi ?? 300,
     formats: req.formats ?? ["png"],
     includeBackground: req.includeBackground ?? false,

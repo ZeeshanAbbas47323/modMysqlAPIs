@@ -239,6 +239,7 @@ export function useGangSheetSession(): GangSheetSessionState {
         if (session.product) store.setProduct(session.product);
         // Printed on the identification strip above every exported sheet.
         store.setCustomerName(session.externalCustomerName);
+        store.setServerRender(session.serverRender ?? "off");
 
         // loadProject() is the store's own restore path — same one the
         // localStorage and .json flows use. No new state handling here.

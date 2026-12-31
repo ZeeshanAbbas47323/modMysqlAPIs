@@ -35,6 +35,13 @@ export interface RenderArtifact {
  */
 export interface RenderPayload {
   orderId: string;
+  /**
+   * Where the finished files go. finalize() only accepts artifacts under the
+   * session's own order prefix, so the worker is told it rather than left to
+   * invent one — otherwise a server-rendered sheet cannot be attached to the
+   * cart item it was rendered for.
+   */
+  prefix: string;
   dpi: number;
   formats: ("png" | "pdf")[];
   includeBackground: boolean;

@@ -236,6 +236,26 @@ Optional in the body: `dpi` (default: the product's), `formats` (default
 accepted but the worker reports it as unsupported for now rather than quietly
 producing something different.
 
+### Turning it on
+
+The app decides who is rendered server-side, with `RENDER_MODE` on the **app**
+server:
+
+| | |
+|---|---|
+| `off` (default) | nobody — the browser renders, as it always has |
+| `optin` | only a builder opened with `?serverRender=1` |
+| `on` | everyone |
+
+Start at `optin`. The render server draws with Skia where the browser draws
+with Chrome's, so a sheet will not come out byte-identical; fonts are covered
+(the worker refuses to start without Arial, Impact and Helvetica), but SVG
+artwork and colour management have not been proven on real orders. Put a few
+through both paths and compare the files before moving to `on`.
+
+PDF proofs stay in the browser whichever mode is set: the worker reports PDF as
+unsupported rather than quietly producing something different.
+
 ### Fonts, in practice
 
 `Fonts/` holds a few non-font files (a `.txt`, a `.png`), so the count loaded is

@@ -1,4 +1,5 @@
 import { presignGet, isStorageConfigured } from "@/lib/server/storage";
+import { renderMode } from "./renderMode";
 import { computeSessionPricing, computeStats, computeValidation } from "./calc";
 import { allowedHeights, resolveProduct } from "./products";
 import type { GangSheetSession } from "./sessionStore";
@@ -70,6 +71,8 @@ export async function presentSession(
       bleedIn: product.bleedIn,
       safeZoneIn: product.safeZoneIn,
     },
+    // Whether this deployment lets the render server do the rasterising.
+    serverRender: renderMode(),
     externalCustomerId: session.externalCustomerId,
     externalCustomerName: session.externalCustomerName,
     externalCartId: session.externalCartId,

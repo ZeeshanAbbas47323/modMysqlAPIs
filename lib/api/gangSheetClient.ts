@@ -85,11 +85,25 @@ export interface ApiSession {
   product: BuilderProduct | null;
   /** Shopper's name from the handoff token; printed on the export strip. */
   externalCustomerName: string | null;
+  /** Whether this deployment renders server-side: "off" | "optin" | "on". */
+  serverRender: "off" | "optin" | "on";
   sheets: Sheet[];
   assets: ApiAsset[];
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
+}
+
+export interface RenderJobDto {
+  id: string;
+  orderId: string;
+  status: "queued" | "running" | "done" | "failed";
+  progress: number;
+  stage: string | null;
+  error: string | null;
+  artifacts:
+    | { name: string; format: "png" | "pdf"; s3Key: string; sizeBytes: number }[]
+    | null;
 }
 
 export interface PriceBreakdownDto {
@@ -553,6 +567,36 @@ export class GangSheetClient {
 
       xhr.send(blob);
     });
+  }
+
+  /**
+   * Queue the session's sheets for rasterising on the render server.
+   *
+   * The alternative is rendering in this tab and uploading the result, which
+   * for a full sheet means tens of megabytes on the shopper's own uplink —
+   * minutes of waiting they can see but not speed up.
+   */
+  queueRender(input: {
+    orderId: string;
+    dpi?: number;
+    formats?: ("png" | "pdf")[];
+    includeBackground?: boolean;
+    name?: string;
+  }): Promise<{ job: RenderJobDto }> {
+    return this.request(`/sessions/${this.sessionId}/render`, {
+      method: "POST",
+      body: input,
+    });
+  }
+
+  /** Poll a queued render. `files` is populated once it is done. */
+  getRenderStatus(orderId: string): Promise<{
+    job: RenderJobDto;
+    files: { name: string; format: "png" | "pdf"; sizeBytes: number; s3Key: string; url: string | null }[];
+  }> {
+    return this.request(
+      `/sessions/${this.sessionId}/render?orderId=${encodeURIComponent(orderId)}`
+    );
   }
 
   finalize(input: {

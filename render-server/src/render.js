@@ -202,7 +202,9 @@ export async function renderJob(payload, onProgress) {
     throw new Error("unsupported: PDF rendering is not implemented on the server yet");
   }
   const artifacts = [];
-  const prefix = `renders/${payload.orderId}`;
+  // The app decides where files land, because only it knows the prefix its
+  // finalize step will accept. Older payloads carried no prefix.
+  const prefix = payload.prefix || `renders/${payload.orderId}`;
   const total = payload.sheets.length;
 
   for (let i = 0; i < total; i++) {

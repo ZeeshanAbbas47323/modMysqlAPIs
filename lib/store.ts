@@ -61,6 +61,12 @@ export interface BuilderState {
    * strip above every exported sheet; null when the builder runs standalone.
    */
   customerName: string | null;
+  /**
+   * Whether this deployment rasterises on the render server. "optin" means the
+   * builder must be opened with ?serverRender=1 — how the team tries it while
+   * customers stay on the browser renderer.
+   */
+  serverRender: "off" | "optin" | "on";
 
   sheets: Sheet[];
   activeSheetId: string;
@@ -179,6 +185,7 @@ export interface BuilderState {
   setProduct: (product: BuilderProduct | null) => void;
   /** Name printed on exported sheets, from the storefront handoff. */
   setCustomerName: (name: string | null) => void;
+  setServerRender: (mode: "off" | "optin" | "on") => void;
 
   // multi-sheet management
   addSheet: () => void;
@@ -301,6 +308,7 @@ export const useBuilder = create<BuilderState>((set, get) => {
     ...init,
     product: null,
     customerName: null,
+    serverRender: "off",
     assets: [],
     selectedIds: [],
     unit: "in",
@@ -834,6 +842,8 @@ export const useBuilder = create<BuilderState>((set, get) => {
       }),
 
     setCustomerName: (name) => set({ customerName: name?.trim() || null }),
+
+    setServerRender: (mode) => set({ serverRender: mode }),
 
     // ---- multi-sheet management -----------------------------------------
     addSheet: () => {

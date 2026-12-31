@@ -163,61 +163,23 @@ export function useAddToCart(
           }),
         }));
 
-        const rendered: { name: string; format: "png" | "pdf"; blob: Blob }[] = [];
-
-        // Rendering is the slow part, so it owns the bulk of the progress bar.
-        const RENDER_FROM = 8;
-        const RENDER_TO = 70;
-        const span = RENDER_TO - RENDER_FROM;
-        const units = contexts.length + (settings.includePdf ? 1 : 0);
-
-        for (let i = 0; i < contexts.length; i++) {
-          const blob = await exportPng(
-            contexts[i],
-            settings.dpi,
-            settings.includeBackground,
-            (_stage, p) =>
-              report(
-                "rendering",
-                RENDER_FROM + ((i + p / 100) / units) * span,
-                "rendering"
-              )
-          );
-          rendered.push({
-            name:
-              contexts.length > 1
-                ? `${base}-sheet-${i + 1}.png`
-                : `${base}.png`,
-            format: "png",
-            blob,
-          });
-        }
-
-        if (settings.includePdf) {
-          const blob = await exportPdf(
-            contexts,
-            {
-              dpi: settings.dpi,
-              cropMarks: false,
-              includeBleed: false,
-              includeBackground: settings.includeBackground,
-            },
-            (_stage, p) =>
-              report(
-                "rendering",
-                RENDER_FROM + ((contexts.length + p / 100) / units) * span,
-                "rendering"
-              )
-          );
-          rendered.push({ name: `${base}.pdf`, format: "pdf", blob });
-        }
-
-        // ---- 4. upload the production files ---------------------------------
-        report("encoding", 72, "uploading");
-        const { uploads } = await client.presignArtifacts(
-          orderId,
-          rendered.map((r) => ({ name: r.name, format: r.format }))
-        );
+        /**
+         * Server-side rendering is behind a flag while it is being proven: the
+         * render server draws with a different engine than the browser, and a
+         * few real orders have to be compared before customers are moved onto
+         * it. "optin" lets the team try it with ?serverRender=1 while everyone
+         * else stays on the browser renderer.
+         *
+         * PDF proofs stay in the browser either way — the worker reports PDF as
+         * unsupported rather than quietly producing something different.
+         */
+        const optedIn =
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("serverRender") === "1";
+        const useServerRender =
+          !settings.includePdf &&
+          (store.serverRender === "on" ||
+            (store.serverRender === "optin" && optedIn));
 
         const artifacts: {
           name: string;
@@ -226,47 +188,152 @@ export function useAddToCart(
           sizeBytes: number;
         }[] = [];
 
-        // The upload owns 72%..92% of the bar. It used to move only once per
-        // finished file — with a single sheet that meant not at all, for however
-        // many minutes the transfer took.
-        const UPLOAD_FROM = 72;
-        const UPLOAD_SPAN = 20;
-        const totalBytes = rendered.reduce((n, r) => n + r.blob.size, 0);
-        let uploadedBytes = 0;
-        const startedAt = Date.now();
+        if (useServerRender) {
+          // ---- 3+4. render on the server -----------------------------------
+          //
+          // The browser sends a few hundred bytes of instructions and the
+          // render server writes the finished sheet straight to storage. The
+          // file never touches this connection, which is where the minutes
+          // went: a full sheet is tens of megabytes on the shopper's uplink.
+          report("rendering", 10, "rendering");
+          await client.queueRender({
+            orderId,
+            dpi: settings.dpi,
+            formats: ["png"],
+            includeBackground: settings.includeBackground,
+            name: settings.name.trim(),
+          });
 
-        for (let i = 0; i < uploads.length; i++) {
-          const upload = uploads[i];
-          const file = rendered.find((r) => r.name === upload.name);
-          if (!file) continue;
+          const startedAt = Date.now();
+          for (;;) {
+            await new Promise((r) => setTimeout(r, 2000));
+            const { job } = await client.getRenderStatus(orderId);
 
-          const before = uploadedBytes;
-          await client.uploadArtifact(upload, file.blob, (sent) => {
-            const done = before + sent;
-            const seconds = (Date.now() - startedAt) / 1000;
-            setState((s) => ({
-              ...s,
-              stage: "uploading",
-              progress: Math.round(
-                UPLOAD_FROM + (done / Math.max(1, totalBytes)) * UPLOAD_SPAN
-              ),
-              transfer: {
-                sentBytes: done,
-                totalBytes,
-                // Averaged over the whole transfer: a per-tick rate on a
-                // wobbly connection jumps around too much to read.
-                bytesPerSecond: seconds > 0.5 ? done / seconds : 0,
+            if (job.status === "failed") {
+              throw new ExportError(
+                job.error ?? "The render server could not produce this sheet."
+              );
+            }
+            // The worker's own progress, mapped into the band this stage owns.
+            report("rendering", 10 + (job.progress / 100) * 82, "rendering");
+
+            if (job.status === "done") {
+              for (const a of job.artifacts ?? []) {
+                artifacts.push({
+                  name: a.name,
+                  s3Key: a.s3Key,
+                  format: a.format,
+                  sizeBytes: a.sizeBytes,
+                });
+              }
+              break;
+            }
+            if (Date.now() - startedAt > 15 * 60_000) {
+              // Something is wrong with the queue rather than with this sheet.
+              throw new ExportError(
+                "The render is taking longer than expected. Your design is saved — try again in a moment."
+              );
+            }
+          }
+        } else {
+          const rendered: { name: string; format: "png" | "pdf"; blob: Blob }[] = [];
+
+          // Rendering is the slow part, so it owns the bulk of the progress bar.
+          const RENDER_FROM = 8;
+          const RENDER_TO = 70;
+          const span = RENDER_TO - RENDER_FROM;
+          const units = contexts.length + (settings.includePdf ? 1 : 0);
+
+          for (let i = 0; i < contexts.length; i++) {
+            const blob = await exportPng(
+              contexts[i],
+              settings.dpi,
+              settings.includeBackground,
+              (_stage, p) =>
+                report(
+                  "rendering",
+                  RENDER_FROM + ((i + p / 100) / units) * span,
+                  "rendering"
+                )
+            );
+            rendered.push({
+              name:
+                contexts.length > 1
+                  ? `${base}-sheet-${i + 1}.png`
+                  : `${base}.png`,
+              format: "png",
+              blob,
+            });
+          }
+
+          if (settings.includePdf) {
+            const blob = await exportPdf(
+              contexts,
+              {
+                dpi: settings.dpi,
+                cropMarks: false,
+                includeBleed: false,
+                includeBackground: settings.includeBackground,
               },
-            }));
-          });
+              (_stage, p) =>
+                report(
+                  "rendering",
+                  RENDER_FROM + ((contexts.length + p / 100) / units) * span,
+                  "rendering"
+                )
+            );
+            rendered.push({ name: `${base}.pdf`, format: "pdf", blob });
+          }
 
-          uploadedBytes += file.blob.size;
-          artifacts.push({
-            name: upload.name,
-            s3Key: upload.s3Key,
-            format: upload.format,
-            sizeBytes: file.blob.size,
-          });
+          // ---- 4. upload the production files ---------------------------------
+          report("encoding", 72, "uploading");
+          const { uploads } = await client.presignArtifacts(
+            orderId,
+            rendered.map((r) => ({ name: r.name, format: r.format }))
+          );
+
+          // The upload owns 72%..92% of the bar. It used to move only once per
+          // finished file — with a single sheet that meant not at all, for however
+          // many minutes the transfer took.
+          const UPLOAD_FROM = 72;
+          const UPLOAD_SPAN = 20;
+          const totalBytes = rendered.reduce((n, r) => n + r.blob.size, 0);
+          let uploadedBytes = 0;
+          const startedAt = Date.now();
+
+          for (let i = 0; i < uploads.length; i++) {
+            const upload = uploads[i];
+            const file = rendered.find((r) => r.name === upload.name);
+            if (!file) continue;
+
+            const before = uploadedBytes;
+            await client.uploadArtifact(upload, file.blob, (sent) => {
+              const done = before + sent;
+              const seconds = (Date.now() - startedAt) / 1000;
+              setState((s) => ({
+                ...s,
+                stage: "uploading",
+                progress: Math.round(
+                  UPLOAD_FROM + (done / Math.max(1, totalBytes)) * UPLOAD_SPAN
+                ),
+                transfer: {
+                  sentBytes: done,
+                  totalBytes,
+                  // Averaged over the whole transfer: a per-tick rate on a
+                  // wobbly connection jumps around too much to read.
+                  bytesPerSecond: seconds > 0.5 ? done / seconds : 0,
+                },
+              }));
+            });
+
+            uploadedBytes += file.blob.size;
+            artifacts.push({
+              name: upload.name,
+              s3Key: upload.s3Key,
+              format: upload.format,
+              sizeBytes: file.blob.size,
+            });
+          }
         }
 
         // ---- 5. create the cart item ---------------------------------------
