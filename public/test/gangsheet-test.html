@@ -96,6 +96,10 @@
     <label for="product">Product</label>
     <select id="product"><option>Loading…</option></select>
     <button id="open" type="button" disabled>Open builder</button>
+    <label style="display:flex;align-items:center;gap:6px;font-weight:500;color:#47505c">
+      <input type="checkbox" id="srv" />
+      Render on the server
+    </label>
     <span id="picker-info"></span>
   </div>
 
@@ -306,9 +310,18 @@
 
   // ── Mount ───────────────────────────────────────────────────────────────
   function mount() {
+    // With the box ticked the builder rasterises on the render server instead
+    // of in this tab. The app only honours it while RENDER_MODE is "optin" or
+    // "on", so a stray tick cannot change what a customer gets.
+    var serverRender = document.getElementById("srv").checked;
+    log(serverRender
+      ? "Server-side rendering ON for this session (?serverRender=1)"
+      : "Browser rendering (the normal customer path)", "i");
+
     instance = GangSheetBuilder.mount({
     target: "#gang-sheet",
     height: "78vh",
+    params: serverRender ? { serverRender: "1" } : {},
 
     createSession: createSession,
 

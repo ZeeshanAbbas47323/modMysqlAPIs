@@ -225,7 +225,7 @@
         }
         // `origin` tells the builder exactly who to postMessage back to, so it
         // never has to fall back to a wildcard target.
-        iframe.src =
+        var src =
           ORIGIN +
           "/builder?session=" +
           encodeURIComponent(id) +
@@ -233,6 +233,19 @@
           encodeURIComponent(token) +
           "&origin=" +
           encodeURIComponent(global.location.origin);
+
+        // Anything else the host wants on the builder URL. Used to try a
+        // feature on one embed without changing it for everyone, e.g.
+        // params: { serverRender: "1" }.
+        var extra = options.params || {};
+        for (var key in extra) {
+          if (Object.prototype.hasOwnProperty.call(extra, key)) {
+            src +=
+              "&" + encodeURIComponent(key) + "=" + encodeURIComponent(extra[key]);
+          }
+        }
+
+        iframe.src = src;
         container.appendChild(iframe);
       },
       function (err) {
