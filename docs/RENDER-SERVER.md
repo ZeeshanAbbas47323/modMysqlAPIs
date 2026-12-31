@@ -32,16 +32,23 @@ pipeline is being proven.
 
 ## 2. Network
 
-The render server is **not** public. No nginx, no TLS, no DNS record.
+The render server is **not** public. No nginx, no TLS, no DNS record, and
+nothing connects *to* it.
 
 | Direction | Rule |
 |---|---|
-| Inbound `:4000` | From the app server's security group **only** |
-| Inbound `:22` | Your own IP, or use SSM Session Manager |
-| Outbound `:443` | Anywhere — it must reach Bunny storage |
-| Outbound `:3306` | The MySQL host, to pick up jobs |
+| Inbound `:22` | Your own IP only, or use SSM Session Manager |
+| Inbound, anything else | **None** |
+| Outbound `:443` | Anywhere — it reaches the app's API and Bunny storage |
 
-Give it a NAT gateway or a public subnet + EIP so the outbound leg works.
+The worker polls; it is never called. It asks the app for a job over HTTPS,
+renders, writes to storage and reports back, so there is no port to open and no
+database to reach. That is why it holds no MySQL credentials: a second machine
+never has to be trusted with the database.
+
+Give it a public subnet with an auto-assigned IP, or a NAT gateway, so the
+outbound leg works. An Elastic IP is worth it only to keep the SSH address
+stable across restarts.
 
 ## 3. Base packages
 
@@ -125,16 +132,16 @@ BUNNY_STORAGE_ZONE=
 BUNNY_STORAGE_ACCESS_KEY=
 BUNNY_CDN_URL=
 # BUNNY_STORAGE_REGION=ny      # see below
-DB_HOST=
-DB_PORT=3306
-DB_USER=
-DB_PASSWORD=
-DB_NAME=gangsheet
-RENDER_PORT=4000
-RENDER_CONCURRENCY=4           # one per core, minus headroom
+RENDER_APP_ORIGIN=https://builder.modfirst.com
+RENDER_WORKER_SECRET=          # openssl rand -hex 32, identical on the app server
+RENDER_WORKER_ID=render-1
+# One render takes a whole core and 1-2 GB; leave the machine some headroom.
+RENDER_CONCURRENCY=4
 EOF
 sudo chmod 600 /opt/gangsheet/.env
 ```
+
+No `DB_*`: the worker has no database access by design.
 
 ### Move the storage zone to New York
 
@@ -150,17 +157,11 @@ Doing this after the render server is live means moving the data twice.
 ## 8. Check the machine before writing any renderer
 
 ```bash
-node -e "console.log(require('os').cpus().length, 'cores')"
-free -g
-# storage reachable?
-curl -s -o /dev/null -w '%{http_code}\n' \
-  -H "AccessKey: $BUNNY_STORAGE_ACCESS_KEY" \
-  "https://storage.bunnycdn.com/$BUNNY_STORAGE_ZONE/"
-# database reachable?
-mysql -h "$DB_HOST" -u "$DB_USER" -p -e 'select 1'
+cd /opt/gangsheet/app && sudo -u gangsheet node src/selftest.js
 ```
 
-All three green means the box is ready.
+The self-test covers it: config, font registration, a storage round-trip, a
+banded PNG encode with its DPI read back, and upload throughput.
 
 ## 9. The worker
 
