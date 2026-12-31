@@ -24,6 +24,27 @@ import { useGangSheetContext } from "./GangSheetSessionProvider";
 
 const DPI_CHOICES = [150, 300, 600];
 
+/** Megabytes, to one decimal below 100 MB — enough to see the number move. */
+function formatMb(bytes: number): string {
+  const mb = bytes / 1_048_576;
+  return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
+}
+
+/**
+ * Time left, from the average rate so far. Omitted under ten seconds: a
+ * countdown that small is noise, and it would be wrong as often as right.
+ */
+function remainingLabel(t: {
+  sentBytes: number;
+  totalBytes: number;
+  bytesPerSecond: number;
+}): string {
+  const seconds = (t.totalBytes - t.sentBytes) / t.bytesPerSecond;
+  if (!Number.isFinite(seconds) || seconds < 10) return "";
+  if (seconds < 90) return ` · about ${Math.round(seconds)}s left`;
+  return ` · about ${Math.round(seconds / 60)} min left`;
+}
+
 export default function AddToCartModal() {
   const { active, client, addToCartOpen, setAddToCartOpen, flush, status } =
     useGangSheetContext();
@@ -45,7 +66,7 @@ export default function AddToCartModal() {
   const [includeBackground, setIncludeBackground] = useState(false);
   const [agreed, setAgreed] = useState(false);
 
-  const { run, reset, stage, progress, error, cartItem, busy } = useAddToCart(
+  const { run, reset, stage, progress, error, cartItem, busy, transfer } = useAddToCart(
     client,
     flush
   );
@@ -487,6 +508,21 @@ export default function AddToCartModal() {
                       style={{ width: `${progress}%` }}
                     />
                   </div>
+                  {/* The print file leaves on the shopper's own uplink and can
+                      take minutes. Megabytes and a rate show it is moving; the
+                      percentage alone looked stuck. */}
+                  {transfer && transfer.totalBytes > 0 && (
+                    <p className="mt-1.5 text-[11px] tabular-nums text-gray-500">
+                      {formatMb(transfer.sentBytes)} of {formatMb(transfer.totalBytes)}
+                      {transfer.bytesPerSecond > 0 && (
+                        <>
+                          {" · "}
+                          {formatMb(transfer.bytesPerSecond)}/s
+                          {remainingLabel(transfer)}
+                        </>
+                      )}
+                    </p>
+                  )}
                 </div>
               )}
 

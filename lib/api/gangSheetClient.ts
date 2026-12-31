@@ -489,37 +489,70 @@ export class GangSheetClient {
     });
   }
 
-  /** PUT one rendered file to the URL from presignArtifacts. */
-  async uploadArtifact(upload: ArtifactUpload, blob: Blob): Promise<number> {
-    let res: Response;
-    try {
-      res = await fetch(upload.url, {
-        method: "PUT",
-        headers: upload.requiredHeaders,
-        body: blob,
-      });
-    } catch (err) {
-      // A network-level rejection here is nearly always the bucket's CORS
-      // policy: the browser blocks the cross-origin PUT and fetch rejects with
-      // an opaque TypeError carrying no status. Saying so beats "failed
-      // unexpectedly", which sends people hunting in the wrong place.
-      throw new GangSheetApiError(
-        "internal",
-        `Could not upload “${upload.name}” to storage. If this persists, the S3 bucket's CORS policy probably does not allow PUT from ${
-          typeof window !== "undefined" ? window.location.origin : "this origin"
-        }.`,
-        0,
-        { cause: String(err) }
-      );
-    }
-    if (!res.ok) {
-      throw new GangSheetApiError(
-        "internal",
-        `Uploading “${upload.name}” failed (${res.status}).`,
-        res.status
-      );
-    }
-    return blob.size;
+  /**
+   * PUT one rendered file to the URL from presignArtifacts.
+   *
+   * XMLHttpRequest rather than fetch, for `onProgress`: a print file runs to
+   * tens of megabytes and leaves on the shopper's own uplink, which can take
+   * minutes. fetch reports nothing while a body uploads, so the bar sat at one
+   * number for the whole transfer and the dialog looked frozen — the usual
+   * reason someone gives up and leaves the order.
+   */
+  uploadArtifact(
+    upload: ArtifactUpload,
+    blob: Blob,
+    onProgress?: (sentBytes: number, totalBytes: number) => void
+  ): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", upload.url, true);
+      for (const [key, value] of Object.entries(upload.requiredHeaders)) {
+        xhr.setRequestHeader(key, value);
+      }
+
+      xhr.upload.onprogress = (e) => {
+        // lengthComputable is false for a chunked body; report nothing rather
+        // than inventing a denominator.
+        if (e.lengthComputable) onProgress?.(e.loaded, e.total);
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress?.(blob.size, blob.size);
+          resolve(blob.size);
+          return;
+        }
+        reject(
+          new GangSheetApiError(
+            "internal",
+            `Upload to storage failed (${xhr.status}).`,
+            xhr.status
+          )
+        );
+      };
+
+      xhr.onerror = () => {
+        reject(
+          new GangSheetApiError(
+            "internal",
+            `Could not upload \u201c${upload.name}\u201d to storage. The connection dropped before the file finished.`,
+            0
+          )
+        );
+      };
+      xhr.ontimeout = () =>
+        reject(
+          new GangSheetApiError(
+            "internal",
+            `Uploading \u201c${upload.name}\u201d timed out.`,
+            0
+          )
+        );
+      xhr.onabort = () =>
+        reject(new GangSheetApiError("internal", "Upload cancelled.", 0));
+
+      xhr.send(blob);
+    });
   }
 
   finalize(input: {

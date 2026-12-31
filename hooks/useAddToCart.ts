@@ -63,6 +63,11 @@ export interface AddToCartState {
   progress: number;
   error: string | null;
   cartItem: CartItemDto | null;
+  /**
+   * Byte counts for the upload stage, so the dialog can say how far along a
+   * multi-minute transfer is instead of showing one unmoving number.
+   */
+  transfer: { sentBytes: number; totalBytes: number; bytesPerSecond: number } | null;
 }
 
 export function useAddToCart(
@@ -74,6 +79,7 @@ export function useAddToCart(
     progress: 0,
     error: null,
     cartItem: null,
+    transfer: null,
   });
 
   const run = useCallback(
@@ -84,6 +90,7 @@ export function useAddToCart(
           progress: 0,
           error: "This builder is not connected to a store session.",
           cartItem: null,
+          transfer: null,
         });
         return null;
       }
@@ -117,7 +124,7 @@ export function useAddToCart(
 
       try {
         // ---- 1. make sure the server has the final state -------------------
-        setState({ stage: "saving", progress: 0, error: null, cartItem: null });
+        setState({ stage: "saving", progress: 0, error: null, cartItem: null, transfer: null });
         report("preparing", 2, "saving");
         await flush();
 
@@ -219,21 +226,51 @@ export function useAddToCart(
           sizeBytes: number;
         }[] = [];
 
+        // The upload owns 72%..92% of the bar. It used to move only once per
+        // finished file — with a single sheet that meant not at all, for however
+        // many minutes the transfer took.
+        const UPLOAD_FROM = 72;
+        const UPLOAD_SPAN = 20;
+        const totalBytes = rendered.reduce((n, r) => n + r.blob.size, 0);
+        let uploadedBytes = 0;
+        const startedAt = Date.now();
+
         for (let i = 0; i < uploads.length; i++) {
           const upload = uploads[i];
           const file = rendered.find((r) => r.name === upload.name);
           if (!file) continue;
-          await client.uploadArtifact(upload, file.blob);
+
+          const before = uploadedBytes;
+          await client.uploadArtifact(upload, file.blob, (sent) => {
+            const done = before + sent;
+            const seconds = (Date.now() - startedAt) / 1000;
+            setState((s) => ({
+              ...s,
+              stage: "uploading",
+              progress: Math.round(
+                UPLOAD_FROM + (done / Math.max(1, totalBytes)) * UPLOAD_SPAN
+              ),
+              transfer: {
+                sentBytes: done,
+                totalBytes,
+                // Averaged over the whole transfer: a per-tick rate on a
+                // wobbly connection jumps around too much to read.
+                bytesPerSecond: seconds > 0.5 ? done / seconds : 0,
+              },
+            }));
+          });
+
+          uploadedBytes += file.blob.size;
           artifacts.push({
             name: upload.name,
             s3Key: upload.s3Key,
             format: upload.format,
             sizeBytes: file.blob.size,
           });
-          report("encoding", 72 + ((i + 1) / uploads.length) * 20, "uploading");
         }
 
         // ---- 5. create the cart item ---------------------------------------
+        setState((s) => ({ ...s, transfer: null }));
         report("encoding", 94, "finalizing");
         const { cartItem } = await client.finalize({
           orderId,
@@ -244,7 +281,7 @@ export function useAddToCart(
         });
 
         report("done", 100, "done");
-        setState({ stage: "done", progress: 100, error: null, cartItem });
+        setState({ stage: "done", progress: 100, error: null, cartItem, transfer: null });
         setTimeout(() => store.removeExportJob(job.id), 3000);
 
         // ---- 6. hand the line item to the storefront ------------------------
@@ -266,7 +303,7 @@ export function useAddToCart(
 
         store.upsertExportJob({ ...job, stage: "error", progress: 0, error: message });
         setTimeout(() => store.removeExportJob(job.id), 8000);
-        setState({ stage: "error", progress: 0, error: message, cartItem: null });
+        setState({ stage: "error", progress: 0, error: message, cartItem: null, transfer: null });
         postToParent({ type: "gangsheet:error", message });
         return null;
       }
@@ -275,7 +312,7 @@ export function useAddToCart(
   );
 
   const reset = useCallback(
-    () => setState({ stage: "idle", progress: 0, error: null, cartItem: null }),
+    () => setState({ stage: "idle", progress: 0, error: null, cartItem: null, transfer: null }),
     []
   );
 
